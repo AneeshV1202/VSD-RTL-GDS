@@ -525,7 +525,8 @@ make DESIGN_CONFIG=./designs/sky130hd/gcd/config.mk
 cd results/sky130hd/gcd/base && ls
 ```
 
-<img width="1145" height="467" alt="image" src="https://github.com/user-attachments/assets/292d47e3-8b80-4e3d-94f3-551928471de2" />
+<img width="658" height="482" alt="image" src="https://github.com/user-attachments/assets/c8eba574-f656-4db7-9366-17879ccbdf1d" />
+
 
 
 The full stage-by-stage database set is present locally — `1_synth.odb` through `6_final.def`, `6_final.gds`, `6_final.v`, `6_final.spef`, plus `route.guide`, `clock_period.txt` and `updated_clks.sdc`.
@@ -625,6 +626,8 @@ Local route complete<img width="1007" height="715" alt="image" src="https://gith
 ### 6. Final GDS Generated Locally
 
 `6_final.gds` is present in `results/sky130hd/gcd/base/` (see the directory listing in section 1), together with `6_final.def`, `6_final.v` and `6_final.spef` — confirming a complete local stream-out.
+<img width="960" height="838" alt="Screenshot 2026-12-05 133323" src="https://github.com/user-attachments/assets/4d0154dd-1ff2-413d-8b8b-b785133bc78d" />
+<img width="958" height="740" alt="Screenshot 2026-12-05 133129" src="https://github.com/user-attachments/assets/6113e4cf-817d-4eaa-a448-9797ec48519f" />
 
 ---
 
@@ -853,28 +856,4 @@ Documentation and proofs: [`Week-6/`](./Week-6)
 
 ---
 
-## Repository Structure
 
-```
-VSDSQUADRON_RTL2GDS/
-├── README.md
-├── Week-1/
-├── Week-2/
-│   ├── README.md
-│   └── images/
-│       ├── 01_codespaces_tool_versions.png
-│       ├── 02_cloud_synthesis.png
-│       ├── ...
-│       └── 24_local_finish_power.png
-├── Week-3/
-├── Week-4/
-├── Week-5/
-└── Week-6/
-```
-
-## References
-
-- ORFS testcase repository — https://github.com/vsdip/vsd-scl180-orfs
-- Official OpenROAD — https://github.com/The-OpenROAD-Project/OpenROAD
-- OpenROAD Flow Scripts — https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
-- Target SoC — https://github.com/vsdip/vsdsquadron-soc
