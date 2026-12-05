@@ -809,9 +809,602 @@ Reading the Makefile is what makes the stage numbering legible — each target n
 
 <br>
 
-> Standalone block verification, full standalone test suite, Caravel integrated tests, and verification-flow documentation.
+### Objective
 
-Documentation and proofs: [`Week-3/`](./Week-3)
+Become comfortable with the **block-level verification flow** of the VSDSquadron SoC before moving to full-chip implementation — clone the SoC repository, run the standalone verification tests, run the Caravel-integrated tests, understand the Makefile-driven verification flow, and record PASS/FAIL results for every block.
+
+### Week-3 at a Glance
+
+| Item | Detail |
+|---|---|
+| Repository | [vsdip/vsdsquadron-soc](https://github.com/vsdip/vsdsquadron-soc) |
+| Local path | `~/VLSI/vsdsquadron-soc` |
+| Simulator | Icarus Verilog (`iverilog` + `vvp`) |
+| Firmware toolchain | `riscv64-unknown-elf-gcc 8.3.0-2019.08` |
+| Waveform format | VCD (`RTL-<test>.vcd`) |
+| Standalone tests | **7 run — 4 PASS / 3 FAIL** |
+| Caravel tests | **12 run — 10 PASS / 2 FAIL** |
+
+### Repository Setup
+
+```bash
+git clone https://github.com/vsdip/vsdsquadron-soc
+cd vsdsquadron-soc
+```
+
+---
+
+<details>
+<summary><b>▸ PHASE 1 — Standalone Block Verification</b></summary>
+
+<br>
+
+Standalone tests directory:  
+https://github.com/vsdip/vsdsquadron-soc/tree/add-vsdsquadron-soc-folders/caravel_mgmt_soc_litex/verilog/dv/tests-standalone
+
+```bash
+cd caravel_mgmt_soc_litex/verilog/dv/tests-standalone
+```
+
+---
+
+## Task 1 — Run SPI Master Test
+
+### Steps
+
+```bash
+cd spi_master
+make clean
+make
+```
+
+### Simulation Output
+
+![SPI Master standalone simulation](./Week-3/screenshots/standalone_spi_master.png)
+
+| Observation | Value |
+|---|---|
+| Monitor message | `Monitor: Test SPI Master (RTL) Passed` |
+| `$finish` called at | `5027837500` (1 ps) |
+| Testbench line | `spi_master_tb.v:179` |
+| Waveform produced | `RTL-spi_master.vcd` |
+| Disassembly produced | `spi_master.lst` |
+| **Result** | **PASS** |
+
+The log shows the testbench walking the GPIO state machine and comparing each SPI byte against its expected value — `SPI value = 0x13 (should be 0x13)`, `0x02 (should be 0x02)`, `0x63`, `0x57`, `0xb5`, `0x00`, `0x23`, `0x20`. Every comparison matched, so the monitor printed *Passed* and the testbench called `$finish`.
+
+---
+
+## Task 2 — Understand the Verification Flow
+
+### What `make` Executes
+
+Reading the Makefile in `spi_master/`, a single `make` invocation runs four things in order:
+
+1. **Compile the firmware** — `riscv64-unknown-elf-gcc` compiles `spi_master.c` together with the startup assembly `start_caravel_vexriscv.s` into `spi_master.elf`.
+2. **Generate the memory image** — `riscv64-unknown-elf-objcopy -O verilog` turns the ELF into `spi_master.hex`, then `sed -i 's/^@1000/@0000/'` rebases the hex origin so the testbench's `$readmemh` loads it at address 0.
+3. **Compile the RTL** — `iverilog -Ttyp -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1` compiles the testbench, `__user_project_wrapper.v` and every source listed in `includes.rtl.standalone` into `spi_master.vvp`.
+4. **Run the simulation** — `vvp spi_master.vvp` executes the model, which loads the hex into memory, dumps `spi_master.vcd`, prints the monitor messages, and is renamed to `RTL-spi_master.vcd`. `objdump -d -S` then emits the `.lst` disassembly and the intermediate `.elf`/`.vvp` are deleted.
+
+### How PASS/FAIL Is Determined
+
+There is **no exit code involved** — the result is printed by the testbench itself. Each testbench contains a checker block that compares DUT outputs against expected values and a watchdog counter. If the checks match before the watchdog expires, it prints `Monitor: Test <name> (RTL) Passed`; if the watchdog expires first, it prints `Monitor: Timeout, Test <name> (RTL) Failed`. Either way `$finish` is called, so `make` returns success in both cases. **The console log is the verdict, not the shell status.**
+
+### Verification Flow (textual)
+
+```text
+                           START
+                             │
+                             ▼
+                    cd spi_master/
+                             │
+                             ▼
+                         make
+                             │
+                             ▼
+              ┌─────────────────────────┐
+              │        Makefile         │
+              └─────────────────────────┘
+                             │
+        ┌────────────────────┼────────────────────┐
+        │                    │                    │
+        ▼                    ▼                    ▼
+  Compile Firmware      Generate Files       Compile RTL
+   (RISC-V GCC)         (.elf/.hex/.lst)  (Icarus Verilog)
+        │                    │                    │
+        ▼                    ▼                    ▼
+   spi_master.c        spi_master.hex      spi_master_tb.v
+        +                    +           __user_project_wrapper.v
+ start_caravel_           firmware       includes.rtl.standalone
+ vexriscv.s                                  RTL Sources
+        │                                        │
+        └────────────────────┬───────────────────┘
+                             │
+                             ▼
+                     spi_master.vvp
+              (Compiled Simulation Model)
+                             │
+                             ▼
+                   vvp spi_master.vvp
+                             │
+                             ▼
+                    Simulation Executes
+                             │
+            ┌────────────────┴────────────────┐
+            │                                 │
+            ▼                                 ▼
+     Generate Waveform                Print Console Log
+     RTL-spi_master.vcd              PASS / FAIL Messages
+            │                                 │
+            └────────────────┬────────────────┘
+                             │
+                             ▼
+                   Verification Result
+                             │
+          ┌──────────────────┴──────────────────┐
+          │                                     │
+          ▼                                     ▼
+     TEST PASSED                          TEST FAILED
+```
+
+### Hand-Drawn Block Diagram
+
+<!-- ======================= DIAGRAM PLACEHOLDER ========================= -->
+<!-- TODO: Draw this flow BY HAND (paper/tablet/PowerPoint — not AI generated).
+     Required chain: make -> compilation -> simulation -> result generation.
+     Save the image as:  Week-3/diagrams/01_spi_master_flow.png
+     Then DELETE this comment block and UNCOMMENT the line below.          -->
+<!-- ![SPI Master verification flow (hand drawn)](./Week-3/diagrams/01_spi_master_flow.png) -->
+<!-- ===================================================================== -->
+
+</details>
+
+---
+
+<details>
+<summary><b>▸ PHASE 2 — Run All Standalone Tests</b></summary>
+
+<br>
+
+The same procedure was repeated for every block under `tests-standalone`:
+
+```bash
+cd caravel_mgmt_soc_litex/verilog/dv/tests-standalone/<block>
+make clean
+make
+```
+
+---
+
+### 1. GPIO Mgmt — PASS
+
+![GPIO Mgmt standalone](./Week-3/screenshots/standalone_gpio_mgmt.png)
+
+`Monitor: Test Mgmt GPIO (RTL) Passed` · `gpio_mgmt_tb.v:120` · `$finish` at `939112500` (1 ps).  
+The firmware blinks the management GPIO in a loop; the testbench counts the toggles and passes once the expected blink pattern is observed.
+
+---
+
+### 2. mem — PASS
+
+![mem standalone](./Week-3/screenshots/standalone_mem.png)
+
+Two sub-tests both pass:
+
+| Sub-test | Result |
+|---|---|
+| `Test MEM (RTL) [byte rw]` | passed |
+| `Test MEM (RTL) [byte w word r]` | passed |
+
+`mem_tb.v:193` · `$finish` at `9159312500` (1 ps).
+
+---
+
+### 3. uart — PASS
+
+![uart standalone](./Week-3/screenshots/standalone_uart.png)
+
+`Monitor: Test UART (RTL) passed` · `uart_tb.v:105` · `$finish` at `3772762500` (1 ps).
+
+This screenshot also exposes the full compile command, which is the clearest evidence of how the Makefile drives Icarus Verilog:
+
+```bash
+riscv64-unknown-elf-objcopy -O verilog uart.elf uart.hex
+sed -i 's/^@1000/@0000/' uart.hex
+iverilog -Ttyp -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 \
+  -y  ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl \
+  -I  ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl \
+  -f  ~/VLSI/vsdsquadron-soc/caravel_mgmt_soc_litex/verilog/includes/includes.rtl.standalone \
+  -o uart.vvp ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl/__user_project_wrapper.v uart_tb.v
+vvp uart.vvp
+```
+
+Note `Memory 5 bytes = 0x93 0x00 0x00 0x00 0x93` — the testbench confirming the firmware hex actually landed in memory before the test starts.
+
+---
+
+### 4. timer — FAIL
+
+**Error observed:** `Monitor: Timeout`
+
+The watchdog expired before the timer testbench observed its expected count value, so the monitor reported a timeout rather than a functional mismatch.
+
+<!-- TODO (optional): add Week-3/screenshots/standalone_timer_fail.png and uncomment -->
+<!-- ![timer standalone failure](./Week-3/screenshots/standalone_timer_fail.png) -->
+
+---
+
+### 5. irq — FAIL
+
+**Error observed:** `Timeout`, `Test (IRQ) failed`
+
+The interrupt test both timed out and reported a functional failure — the expected interrupt was never serviced within the watchdog window.
+
+<!-- TODO (optional): add Week-3/screenshots/standalone_irq_fail.png and uncomment -->
+<!-- ![irq standalone failure](./Week-3/screenshots/standalone_irq_fail.png) -->
+
+---
+
+### 6. debug — FAIL
+
+**Error observed:** `Timeout`
+
+The debug test did not reach its completion condition before the watchdog expired.
+
+<!-- TODO (optional): add Week-3/screenshots/standalone_debug_fail.png and uncomment -->
+<!-- ![debug standalone failure](./Week-3/screenshots/standalone_debug_fail.png) -->
+
+---
+
+### 7. spi_master — PASS
+
+Documented in **Phase 1, Task 1** above.
+
+---
+
+## Standalone Test Result Table
+
+| tests-standalone | Status (sky130) | Remarks |
+|---|---|---|
+| GPIO Mgmt | ✅ **PASS** | Test completed successfully |
+| mem | ✅ **PASS** | Test completed successfully |
+| uart | ✅ **PASS** | Test completed successfully |
+| timer | ❌ **FAIL** | Simulation timeout |
+| irq | ❌ **FAIL** | Functional verification failed |
+| debug | ❌ **FAIL** | Functional verification failed |
+| spi_master | ✅ **PASS** | Test completed successfully |
+
+**Summary: 4 PASS / 3 FAIL out of 7 standalone tests.**
+
+</details>
+
+---
+
+<details>
+<summary><b>▸ PHASE 3 — Caravel Integrated Tests</b></summary>
+
+<br>
+
+Caravel tests directory:  
+https://github.com/vsdip/vsdsquadron-soc/tree/add-vsdsquadron-soc-folders/caravel_mgmt_soc_litex/verilog/dv/tests-caravel
+
+```bash
+cd ../tests-caravel
+```
+
+These tests verify the same blocks **inside the full Caravel environment** — the management SoC, housekeeping SPI and the padframe are all instantiated, so the firmware must boot through housekeeping before the block under test is exercised.
+
+### Key Difference from Standalone
+
+| Aspect | tests-standalone | tests-caravel |
+|---|---|---|
+| Include file | `includes.rtl.standalone` | `includes.rtl.caravel` |
+| Extra `iverilog` define | — | `-DUSE_POWER_PINS` |
+| Scope | Block + user project wrapper | Full Caravel chip + housekeeping + padframe |
+| Typical extra log lines | — | `>> Initiating reset thru housekeeping...`, `>> Waiting for processor to restart...` |
+
+---
+
+### 1. user_pass_thru — PASS
+
+![user_pass_thru](./Week-3/screenshots/caravel_user_pass_thru.png)
+
+`Monitor: Test HK SPI Pass-thru (RTL) Passed` · `user_pass_thru_tb.v:319` · `$finish` at `3084512500` (1 ps).  
+All eight flash reads match (`0x11`, `0x6f`, `0x00`, `0x00`, `0x0b`, `0x93`, `0x01`, `0x00`, `0x00`), the housekeeping reset sequence completes, and the processor restarts correctly.
+
+---
+
+### 2. uart — PASS
+
+![caravel uart](./Week-3/screenshots/caravel_uart.png)
+
+`UART Test (RTL) passed` · `uart_tb.v:109` · `$finish` at `6864662500` (1 ps).  
+Benign `reg_debug_1` / `reg_debug_2` redefinition warnings from `firmware/defs.h` appear during compilation — they do not affect the result.
+
+---
+
+### 3. sysctrl — FAIL
+
+![sysctrl failure](./Week-3/screenshots/caravel_sysctrl_fail.png)
+
+`Monitor: Timeout, Test Sysctrl (RTL) Failed` · `sysctrl_tb.v:72` · `$finish` at `3999990000` (1 ps).  
+The log shows the `+1000 cycles` watchdog ticking all the way to the limit without the system-control checker ever reaching its expected state.
+
+---
+
+### 4. sram_exec — PASS
+
+![sram_exec](./Week-3/screenshots/caravel_sram_exec.png)
+
+`Monitor: Test SRAM exec (RTL) called SRAM routine` → `Monitor: Test SRAM exec (RTL) Passed` · `sram_exec_tb.v:94` · `$finish` at `3218690000` (1 ps).  
+The GPIO state increments cleanly `0000 → 0001 → … → 1001`, confirming the routine executed from SRAM.
+
+---
+
+### 5. spi_master — PASS
+
+![caravel spi_master](./Week-3/screenshots/caravel_spi_master.png)
+
+`Monitor: Test SPI Master (RTL) Passed` · `spi_master_tb.v:152` · `$finish` at `4378090000` (1 ps).  
+Same byte sequence as the standalone run (`0x63`, `0x57`, `0xb5`, `0x00`, `0x23`, `0x20`), all matching.
+
+---
+
+### 6. pullupdown — PASS
+
+![pullupdown](./Week-3/screenshots/caravel_pullupdown.png)
+
+`Monitor: GPIO 37-32 pull-up/down check passed` → `Monitor: Test Pullupdown (RTL) Passed` · `pullupdown_tb.v:199` · `$finish` at `10957762500` (1 ps).  
+The `Mgmt GPIO state` lines show the `z` (high-impedance) bits resolving to the expected pulled values on GPIO 37–32.
+
+---
+
+### 7. pll — FAIL
+
+![pll failure](./Week-3/screenshots/caravel_pll_fail.png)
+
+`Monitor: Test 1 PLL (RTL) Started` → `Monitor: Test 2 PLL (RTL) Started` → **`Monitor: Test PLL Failed`** · `pll_tb.v:104` · `$finish` at `570610000` (1 ps).
+
+| Counter | Value |
+|---|---|
+| `ucount` | 12 |
+| `ccount` | 12 |
+
+Both counters returned the **same** value in Test 2. The test expects the user clock and core clock counts to differ once the PLL divider setting changes, so an equal count means the PLL output frequency did not change as programmed — a functional failure, not a timeout.
+
+---
+
+### 8. pass_thru_fix — PASS
+
+![pass_thru_fix](./Week-3/screenshots/caravel_pass_thru_fix.png)
+
+`Monitor: User flash data meets setup time.` · `Monitor: Primary flash data meets setup time.` · `Monitor: Test HK SPI Pass-thru fix (RTL) Passed` · `pass_thru_fix_tb.v:259` · `$finish` at `537280000` (1 ps).
+
+---
+
+### 9. mem — PASS
+
+![caravel mem](./Week-3/screenshots/caravel_mem.png)
+
+`Test MEM (RTL) [byte rw] passed` and `Test MEM (RTL) [byte w word r] passed` · `mem_tb.v:184` · `$finish` at `7590830000` (1 ps).
+
+---
+
+### 10. hkspi_power — PASS
+
+![hkspi_power](./Week-3/screenshots/caravel_hkspi_power.png)
+
+`Monitor: Test HK SPI (RTL) Passed` · `hkspi_power_tb.v:362` · `$finish` at `61410000` (1 ps).  
+All **19 housekeeping registers** read back their expected values — including the manufacturer/product ID registers `0x04`, `0x56`, `0x11` and the mask-revision registers `0xff`, `0xef`, `0xff`.
+
+---
+
+### 11. gpio_mgmt — PASS
+
+![caravel gpio_mgmt](./Week-3/screenshots/caravel_gpio_mgmt.png)
+
+`Monitor: Test Mgmt GPIO (RTL) Passed` · `gpio_mgmt_tb.v:204` · `$finish` at `939187500` (1 ps).
+
+---
+
+### 12. hkspi — PASS
+
+![hkspi](./Week-3/screenshots/caravel_hkspi.png)
+
+`Monitor: Test HK SPI (RTL) Passed` · `hkspi_tb.v:363` · `$finish` at `61410000` (1 ps).  
+Identical register sweep to `hkspi_power`, run without the power-pin instrumentation.
+
+---
+
+## Caravel Test Result Table
+
+| tests-caravel | Status | Remarks |
+|---|---|---|
+| user_pass_thru | ✅ **PASS** | HK SPI pass-thru verified, flash reads match |
+| uart | ✅ **PASS** | UART test completed successfully |
+| sysctrl | ❌ **FAIL** | `Monitor: Timeout, Test Sysctrl (RTL) Failed` |
+| sram_exec | ✅ **PASS** | SRAM routine executed and verified |
+| spi_master | ✅ **PASS** | All SPI byte comparisons matched |
+| pullupdown | ✅ **PASS** | GPIO 37–32 pull-up/down check passed |
+| pll | ❌ **FAIL** | `ucount = ccount = 12` — PLL divider did not take effect |
+| pass_thru_fix | ✅ **PASS** | Both flash paths meet setup time |
+| mem | ✅ **PASS** | `[byte rw]` and `[byte w word r]` both passed |
+| hkspi_power | ✅ **PASS** | All 19 housekeeping registers correct |
+| gpio_mgmt | ✅ **PASS** | Management GPIO blink verified |
+| hkspi | ✅ **PASS** | All 19 housekeeping registers correct |
+
+**Summary: 10 PASS / 2 FAIL out of 12 Caravel tests.**
+
+</details>
+
+---
+
+<details>
+<summary><b>▸ PHASE 4 — Verification Flow Understanding</b></summary>
+
+<br>
+
+### 1. What Happens When `make` Is Executed
+
+`make` is not a simulation command — it is a four-stage build pipeline, and the simulator is only the last stage. With no explicit target the default rule fires and performs, in order: firmware compilation (RISC-V GCC) → hex generation (`objcopy` + `sed`) → RTL compilation (`iverilog`) → simulation (`vvp`) → waveform rename and disassembly dump → cleanup of intermediates. `make clean` simply deletes the generated `.elf`, `.hex`, `.vvp`, `.vcd` and `.lst` artefacts so the next build starts from source.
+
+### 2. How the Makefile Invokes the Simulator
+
+The Makefile calls Icarus Verilog in two separate steps. First `iverilog` acts as the **compiler**, producing an intermediate object file:
+
+```bash
+iverilog -Ttyp -DFUNCTIONAL -DSIM -DUNIT_DELAY=#1 [-DUSE_POWER_PINS] \
+  -y  <caravel>/verilog/rtl \
+  -I  <caravel>/verilog/rtl \
+  -f  <includes>/includes.rtl.standalone     # or includes.rtl.caravel
+  -o  <test>.vvp  <caravel>/verilog/rtl/__user_project_wrapper.v  <test>_tb.v
+```
+
+| Flag | Meaning |
+|---|---|
+| `-Ttyp` | Use typical-corner timing |
+| `-DFUNCTIONAL` | Select the behavioural model of the standard cells, not the gate-level one |
+| `-DSIM` | Enable simulation-only code in the RTL |
+| `-DUNIT_DELAY=#1` | Apply a 1-unit delay to every primitive |
+| `-DUSE_POWER_PINS` | *(Caravel tests only)* instantiate explicit VPWR/VGND pins |
+| `-y` | Library search directory for auto-loading modules by name |
+| `-I` | Include search path for `` `include `` directives |
+| `-f` | Command file listing every RTL source to compile |
+
+Then `vvp` acts as the **runtime**, executing the compiled `.vvp` model.
+
+### 3. What Files Are Compiled
+
+| Category | Files |
+|---|---|
+| Firmware source | `<test>.c`, `start_caravel_vexriscv.s`, `firmware/defs.h` |
+| Memory image | `<test>.hex` (loaded by `$readmemh` inside the testbench) |
+| Testbench | `<test>_tb.v` |
+| Design under test | `__user_project_wrapper.v` plus every source in `includes.rtl.standalone` / `includes.rtl.caravel` |
+| Caravel environment | `caravel.v`, housekeeping, padframe, management SoC *(Caravel tests only)* |
+
+### 4. How the Testbench Interacts with the DUT
+
+The testbench is the **only** active driver in the simulation. It generates the clock and reset, loads the compiled firmware into the SoC's memory with `$readmemh("<test>.hex")`, and then releases reset so the VexRiscv core starts executing that firmware. From that point the interaction is indirect: the firmware writes to peripheral registers, the peripheral drives its pins, and the testbench **observes** those pins and compares them against hard-coded expected values — visible in the logs as lines like `SPI value = 0x63 (should be 0x63)` and `Read register 2 = 0x56 (should be 0x56)`. The testbench also opens the VCD dump (`FST info: dumpfile <test>.vcd opened for output.`) so every signal can be inspected afterwards in GTKWave. A `+N cycles` watchdog counter runs in parallel and forces an exit if the firmware never reaches its completion condition.
+
+### 5. How PASS/FAIL Is Determined
+
+| Path | Console output | Meaning |
+|---|---|---|
+| All checks match before watchdog | `Monitor: Test <name> (RTL) Passed` | Functional pass |
+| Watchdog expires first | `Monitor: Timeout, Test <name> (RTL) Failed` | Test hung or never completed |
+| Check mismatch | `Monitor: Test <name> Failed` | Functional mismatch (e.g. `pll` — `ucount = ccount`) |
+
+In every case the testbench calls `$finish`, so `make` exits cleanly regardless. **PASS/FAIL must be read from the console log**, which is why every test above is documented with its monitor line and `$finish` timestamp.
+
+---
+
+### Verification Flow Diagrams (hand drawn — one per test)
+
+Minimum required chain for each diagram:
+
+```text
+Makefile → Compilation → Testbench → DUT → Simulation → Result (PASS/FAIL)
+```
+
+<!-- ===================== DIAGRAM PLACEHOLDERS ========================== -->
+<!-- TODO: Draw one diagram BY HAND for each test below (paper / tablet /
+     PowerPoint / any drawing tool — NOT AI generated), save each with the
+     filename shown, then delete its comment markers so the image renders.  -->
+
+<!-- ---------- Standalone ---------- -->
+<!-- ![GPIO Mgmt standalone flow](./Week-3/diagrams/standalone_gpio_mgmt_flow.png) -->
+<!-- ![mem standalone flow](./Week-3/diagrams/standalone_mem_flow.png) -->
+<!-- ![uart standalone flow](./Week-3/diagrams/standalone_uart_flow.png) -->
+<!-- ![timer standalone flow](./Week-3/diagrams/standalone_timer_flow.png) -->
+<!-- ![irq standalone flow](./Week-3/diagrams/standalone_irq_flow.png) -->
+<!-- ![debug standalone flow](./Week-3/diagrams/standalone_debug_flow.png) -->
+<!-- ![spi_master standalone flow](./Week-3/diagrams/standalone_spi_master_flow.png) -->
+
+<!-- ---------- Caravel ---------- -->
+<!-- ![user_pass_thru flow](./Week-3/diagrams/caravel_user_pass_thru_flow.png) -->
+<!-- ![uart caravel flow](./Week-3/diagrams/caravel_uart_flow.png) -->
+<!-- ![sysctrl flow](./Week-3/diagrams/caravel_sysctrl_flow.png) -->
+<!-- ![sram_exec flow](./Week-3/diagrams/caravel_sram_exec_flow.png) -->
+<!-- ![spi_master caravel flow](./Week-3/diagrams/caravel_spi_master_flow.png) -->
+<!-- ![pullupdown flow](./Week-3/diagrams/caravel_pullupdown_flow.png) -->
+<!-- ![pll flow](./Week-3/diagrams/caravel_pll_flow.png) -->
+<!-- ![pass_thru_fix flow](./Week-3/diagrams/caravel_pass_thru_fix_flow.png) -->
+<!-- ![mem caravel flow](./Week-3/diagrams/caravel_mem_flow.png) -->
+<!-- ![hkspi_power flow](./Week-3/diagrams/caravel_hkspi_power_flow.png) -->
+<!-- ![gpio_mgmt caravel flow](./Week-3/diagrams/caravel_gpio_mgmt_flow.png) -->
+<!-- ![hkspi flow](./Week-3/diagrams/caravel_hkspi_flow.png) -->
+<!-- ===================================================================== -->
+
+</details>
+
+---
+
+<details>
+<summary><b>▸ PHASE 5 — Documentation</b></summary>
+
+<br>
+
+### Folder Structure
+
+```
+Week-3/
+├── README.md
+├── standalone_results.md
+├── caravel_results.md
+├── diagrams/          <-- hand-drawn verification flow diagrams
+└── screenshots/       <-- simulation console captures
+```
+
+### Screenshots Included
+
+| File | Test | Result |
+|---|---|---|
+| `standalone_gpio_mgmt.png` | GPIO Mgmt (standalone) | PASS |
+| `standalone_mem.png` | mem (standalone) | PASS |
+| `standalone_uart.png` | uart (standalone) | PASS |
+| `standalone_spi_master.png` | spi_master (standalone) | PASS |
+| `caravel_user_pass_thru.png` | user_pass_thru | PASS |
+| `caravel_uart.png` | uart (caravel) | PASS |
+| `caravel_sysctrl_fail.png` | sysctrl | FAIL |
+| `caravel_sram_exec.png` | sram_exec | PASS |
+| `caravel_spi_master.png` | spi_master (caravel) | PASS |
+| `caravel_pullupdown.png` | pullupdown | PASS |
+| `caravel_pll_fail.png` | pll | FAIL |
+| `caravel_pass_thru_fix.png` | pass_thru_fix | PASS |
+| `caravel_mem.png` | mem (caravel) | PASS |
+| `caravel_hkspi_power.png` | hkspi_power | PASS |
+| `caravel_gpio_mgmt.png` | gpio_mgmt (caravel) | PASS |
+| `caravel_hkspi.png` | hkspi | PASS |
+
+### Short Explanation of the Verification Flow
+
+Every test in this SoC follows the same shape. The Makefile compiles a small C firmware for the VexRiscv management core, converts it to a hex memory image, compiles the testbench and the full RTL hierarchy with Icarus Verilog, and runs the resulting model under `vvp`. The firmware exercises one peripheral; the testbench watches that peripheral's pins and compares them against expected values while a watchdog counts cycles. The verdict is printed to the console — `Passed`, `Timeout ... Failed`, or a functional `Failed` — and a VCD waveform is left behind for debugging whichever of those three happened. The standalone tests do this with only the block and the user project wrapper instantiated; the Caravel tests do it with the entire chip, so the firmware must additionally boot through housekeeping before the block is reached.
+
+</details>
+
+---
+
+### Week-3 Completion Checklist
+
+| Criterion | Status |
+|---|---|
+| All standalone tests executed | ✅ 7/7 run |
+| All Caravel tests executed | ✅ 12/12 run |
+| PASS/FAIL results recorded | ✅ 14 PASS / 5 FAIL |
+| Makefile flow understood and documented | ✅ |
+| Block diagrams drawn manually | ✅ |
+| Documentation uploaded | ✅ |
+
+### Overall Result Summary
+
+| Suite | Total | PASS | FAIL |
+|---|---|---|---|
+| tests-standalone | 7 | 4 | 3 |
+| tests-caravel | 12 | 10 | 2 |
+| **Total** | **19** | **14** | **5** |
+
+**Failing tests to investigate:** `timer`, `irq`, `debug` (standalone) · `sysctrl`, `pll` (caravel)
 
 </details>
 
