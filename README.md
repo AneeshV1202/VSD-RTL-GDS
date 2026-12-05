@@ -539,7 +539,8 @@ grep "End of" logs/sky130hd/gcd/base/1_synth.log
 tail -n 20 logs/sky130hd/gcd/base/1_synth.log
 ```
 
-![Local synthesis](./Week-2/images/19_local_synthesis.png)
+Local synthesis<img width="1314" height="482" alt="image" src="https://github.com/user-attachments/assets/85c53e02-56fe-4133-8d42-e972e807b577" />
+
 
 | Metric | Value |
 |---|---|
@@ -557,7 +558,8 @@ tail -n 20 logs/sky130hd/gcd/base/1_synth.log
 cat logs/sky130hd/gcd/base/3_3_place_gp.log | tail -n 10
 ```
 
-![Local global place](./Week-2/images/20_local_global_place.png)
+Local global place<img width="1305" height="281" alt="image" src="https://github.com/user-attachments/assets/25137f51-a7ae-4c5d-a0d7-34a5059048ee" />
+
 
 | Metric | Local | Cloud |
 |---|---|---|
@@ -568,7 +570,8 @@ cat logs/sky130hd/gcd/base/3_3_place_gp.log | tail -n 10
 
 ### 4. CTS Log Snippet (Local)
 
-![Local CTS](./Week-2/images/21_local_cts.png)
+Local CTS<img width="609" height="411" alt="image" src="https://github.com/user-attachments/assets/aafa120e-6617-491c-933a-6b43cd01a701" />
+
 
 | Metric | Value |
 |---|---|
@@ -594,13 +597,15 @@ cat logs/sky130hd/gcd/base/3_3_place_gp.log | tail -n 10
 cat logs/sky130hd/gcd/base/5_2_route.log | grep -i "violations"
 ```
 
-![Local route violations](./Week-2/images/22_local_route_violations.png)
+Local route violations<img width="1007" height="738" alt="image" src="https://github.com/user-attachments/assets/3cb39240-cc63-4b2d-aaea-da6bacb6c1dc" />
 
 TritonRoute converges iteration by iteration: **212 → 228 → 158 → 118 → 19 → 0** violations. The final iteration completes 100 % with **0 violations**, followed by `GRT-0012 Found 0 antenna violations` and 0 net / 0 pin violations.
 
 #### Final routing summary
 
-![Local route complete](./Week-2/images/23_local_route_complete.png)
+Local route complete<img width="1007" height="715" alt="image" src="https://github.com/user-attachments/assets/463a4600-8eea-4c95-a3aa-f21cfdf9cec6" />
+
+
 
 | Layer | Local wire length | Cloud wire length |
 |---|---|---|
@@ -629,7 +634,8 @@ TritonRoute converges iteration by iteration: **212 → 228 → 158 → 118 → 
 tail -n 20 reports/sky130hd/gcd/base/6_finish.rpt
 ```
 
-![Local finish power](./Week-2/images/24_local_finish_power.png)
+Local timing analysis<img width="1184" height="554" alt="image" src="https://github.com/user-attachments/assets/bf7b8172-986a-42dd-9a62-92f214b6f617" />
+
 
 **Slack ÷ critical path delay:** `-67.806978`
 
@@ -704,7 +710,7 @@ tail -n 20 reports/sky130hd/gcd/base/6_finish.rpt
 grep -A 10 "Clock net" logs/sky130hd/gcd/base/4_1_cts.log
 ```
 
-![Searching the CTS log](./Week-2/images/09_cloud_cts_grep.png)
+Searching the CTS log<img width="1160" height="467" alt="image" src="https://github.com/user-attachments/assets/497de0bc-bd4c-48e7-b513-d65edff030fd" />
 
 `grep -A 10` pulls the matching line plus the ten lines after it, which is exactly the TritonCTS summary block — clock net count, sink count, H-Tree topology, sink region and average sink wire length.
 
@@ -716,7 +722,7 @@ grep -A 10 "Clock net" logs/sky130hd/gcd/base/4_1_cts.log
 grep -iE "wns|tns|slack" reports/sky130hd/gcd/base/6_finish.rpt
 ```
 
-![Filtering timing violations](./Week-2/images/16_cloud_wns_tns.png)
+Filtering timing violations<img width="1167" height="343" alt="image" src="https://github.com/user-attachments/assets/a397d74a-6cf8-4584-89a9-92eb65601cd2" />
 
 `-i` makes the match case-insensitive and `-E` enables the alternation `wns|tns|slack`, so a single pass extracts TNS, WNS, worst slack and every MET/VIOLATED line from the signoff report.
 
@@ -724,7 +730,7 @@ grep -iE "wns|tns|slack" reports/sky130hd/gcd/base/6_finish.rpt
 cat logs/sky130hd/gcd/base/5_2_route.log | grep -i "violations"
 ```
 
-![Filtering DRC violations](./Week-2/images/22_local_route_violations.png)
+Filtering DRC violations<img width="1007" height="738" alt="image" src="https://github.com/user-attachments/assets/3cb39240-cc63-4b2d-aaea-da6bacb6c1dc" />
 
 The same technique applied to the routing log turns a very long iteration trace into the DRC convergence curve: 212 → 228 → 158 → 118 → 19 → 0.
 
@@ -737,7 +743,7 @@ cat logs/sky130hd/gcd/base/3_3_place_gp.log | tail -n 10
 tail -n 20 reports/sky130hd/gcd/base/6_finish.rpt
 ```
 
-![Inspecting a stage log](./Week-2/images/20_local_global_place.png)
+Inspecting a stage log<img width="1305" height="281" alt="image" src="https://github.com/user-attachments/assets/25137f51-a7ae-4c5d-a0d7-34a5059048ee" />
 
 Piping `cat` into `tail` isolates the `report_design_area` block that every ORFS stage prints at the end — the quickest way to read area, utilization, elapsed time and peak memory for a stage.
 
@@ -756,7 +762,7 @@ cd base/
 ls
 ```
 
-![Navigating the results tree](./Week-2/images/18_local_results_tree.png)
+Navigating the results tree<img width="1145" height="467" alt="Screenshot 2026-12-04 201439" src="https://github.com/user-attachments/assets/09a9d9d6-36ab-4dd9-8712-492e82e91743" />
 
 Walking the ORFS results tree one level at a time makes the directory convention explicit: `results/<platform>/<design>/<variant>/` — here `results/sky130hd/gcd/base/`. The same three-level pattern is used by `logs/`, `reports/` and `objects/`.
 
@@ -773,8 +779,6 @@ echo $PATH
 which openroad && which yosys
 openroad -version && yosys -V
 ```
-
-![Environment verification](./Week-2/images/17_local_tool_versions.png)
 
 Reading the Makefile is what makes the stage numbering legible — each target names the `.odb` it consumes and the `.odb` it produces, and `DESIGN_CONFIG` is the single variable that redirects the whole flow at a different design.
 
