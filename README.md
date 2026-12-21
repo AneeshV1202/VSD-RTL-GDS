@@ -1473,15 +1473,506 @@ Four of the five are timeouts, so the first thing to check is whether the firmwa
 
 <details>
 <summary><b>WEEK-4 — RTL-to-GDS Implementation of User Project Wrapper</b></summary>
-
+ 
 <br>
+ 
+### Objective
+ 
+In Week-2 I ran a design that already came set up with ORFS. This week I had to do the setup myself. The block is `user_project_wrapper` from the VSDSquadron SoC, and the job was to find the RTL it needs, create the ORFS design folder, constrain it to 100 MHz and take it through to GDS. The final netlist and database are what I need for gate-level simulation in Week-5.
+ 
+### Week-4 at a Glance
+ 
+| Item | Detail |
+|---|---|
+| Design | `user_project_wrapper` |
+| Source file | [`caravel/verilog/rtl/__user_project_wrapper.v`](https://github.com/vsdip/vsdsquadron-soc/blob/add-vsdsquadron-soc-folders/caravel/verilog/rtl/__user_project_wrapper.v) |
+| Platform | `sky130hd` |
+| Machine | Red Hat Enterprise Linux 9 VM |
+| Clock | `wb_clk_i`, 10 ns (100 MHz) |
+| Final design area | 7037 µm², 15 % utilization |
+| Worst setup slack | 3.94 ns |
+| Worst hold slack | 0.48 ns |
+| Setup / hold violations | 0 / 0 |
+| Final GDS | `6_final.gds`, 1.3 MB |
+ 
+---
+ 
+<details>
+<summary><b>PHASE 1 — Analyze the Top-Level Wrapper</b></summary>
+ 
+<br>
+ 
+### Finding the RTL
+ 
+The `caravel/verilog/rtl` folder has 61 files, and most of them belong to the rest of the chip (padframe, housekeeping, PLL and so on). To find the ones that matter here, I read the wrapper and looked at what it instantiates.
+ 
+<img width="600" height="752" alt="image" src="https://github.com/user-attachments/assets/170740f6-cab6-4aad-8892-87513e6fa757" />
 
-Top-level wrapper analysis, setting up the ORFS design environment, constraining it to 100 MHz, running the full RTL-to-GDS flow, and producing the outputs that Week-5's gate-level verification needs.
+ 
+ 
+ 
+<img width="600" height="169" alt="image" src="https://github.com/user-attachments/assets/315a7865-6c35-4854-a245-3170c0fb02d4" />
 
-Documentation and proofs: [`Week-4/`](./Week-4)
-
+ 
+ 
+ 
+The script that made the second screenshot just searches for text that looks like an instance, so `ports` and `clock` in that list are false matches from the comments. The real instances are `la_testing`, `gpio_testing` and `debug`.
+ 
+### Dependency Tree
+ 
+```text
+user_project_wrapper                    __user_project_wrapper.v
+├── debug_regs                          debug_regs.v                   (always)
+├── user_project_gpio_example           __user_project_gpio_example.v  (only with GPIO_TESTING)
+└── user_project_la_example             __user_project_la_example.v    (only with LA_TESTING)
+```
+ 
+In the full chip, the wrapper sits here:
+ 
+```text
+caravel
+└── caravel_core
+    └── user_project_wrapper
+```
+ 
+### RTL Files Used
+ 
+| RTL file | Module | When it is used |
+|---|---|---|
+| `__user_project_wrapper.v` | `user_project_wrapper` | Top module |
+| `debug_regs.v` | `debug_regs` | Always |
+| `__user_project_gpio_example.v` | `user_project_gpio_example` | Only if `GPIO_TESTING` is defined |
+| `__user_project_la_example.v` | `user_project_la_example` | Only if `LA_TESTING` is defined |
+ 
+### How the Hierarchy Works
+ 
+The wrapper is the slot where a user's design plugs into Caravel. It brings out the Wishbone bus, logic analyzer signals, GPIOs, analog I/O, a second clock and three interrupt lines.
+ 
+There is very little logic inside it. It checks the Wishbone address and sends the last two registers of the user space (`0x300FFFF8` and `0x300FFFFC`) to `debug_regs`. Every other address goes to the user side, which is empty in this build.
+ 
+I didn't define `GPIO_TESTING` or `LA_TESTING`, so the two example modules are read in but never instantiated. What actually gets built is the wrapper plus `debug_regs`.
+ 
 </details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 2 — Prepare the ORFS Design Environment</b></summary>
+ 
+<br>
+ 
+### Directory Structure
+ 
+ORFS keeps the RTL and the platform settings in separate places, so I made two folders and copied the four RTL files into the first one.
+ 
+```bash
+cd ~/VLSI/OpenROAD-flow-scripts
+mkdir -p flow/designs/src/user_project_wrapper
+mkdir -p flow/designs/sky130hd/user_project_wrapper
+ 
+cp ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl/__user_project_wrapper.v \
+   ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl/__user_project_la_example.v \
+   ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl/__user_project_gpio_example.v \
+   ~/VLSI/vsdsquadron-soc/caravel/verilog/rtl/debug_regs.v \
+   flow/designs/src/user_project_wrapper/
+```
+ 
+```text
+flow/designs/
+├── src/user_project_wrapper/
+│   ├── __user_project_wrapper.v
+│   ├── __user_project_la_example.v
+│   ├── __user_project_gpio_example.v
+│   └── debug_regs.v
+└── sky130hd/user_project_wrapper/
+    ├── config.mk
+    └── constraint.sdc
+```
+ 
+<!-- PASTE IMAGE 03 HERE: 03_directory_setup.png -->
+ 
+ 
+ 
+### Configuration File
+ 
+`config.mk` tells ORFS the top module, the platform, which Verilog files to read and where the constraints are.
+ 
+```make
+export DESIGN_NAME = user_project_wrapper
+export DESIGN_NICKNAME = user_project_wrapper
+ 
+export PLATFORM = sky130hd
+ 
+export VERILOG_FILES = \
+        $(DESIGN_HOME)/src/user_project_wrapper/__user_project_wrapper.v \
+        $(DESIGN_HOME)/src/user_project_wrapper/__user_project_la_example.v \
+        $(DESIGN_HOME)/src/user_project_wrapper/__user_project_gpio_example.v \
+        $(DESIGN_HOME)/src/user_project_wrapper/debug_regs.v
+ 
+export SDC_FILE = $(DESIGN_HOME)/$(PLATFORM)/user_project_wrapper/constraint.sdc
+```
+ 
+<img width="601" height="679" alt="image" src="https://github.com/user-attachments/assets/7d228fd6-5534-40ed-b63d-c6667ef31188" />
 
+ 
+ 
+<img width="603" height="407" alt="image" src="https://github.com/user-attachments/assets/da393c8b-c344-4eb9-ad29-d4949846082e" />
+
+ 
+ 
+ 
+### Checking That Synthesis Runs
+ 
+Before going further I ran synthesis to see if any module was missing. Yosys reached `End of script` in both of its steps with no errors, so the file list was complete.
+ 
+<img width="931" height="884" alt="06_synthesis_proof_1" src="https://github.com/user-attachments/assets/bd00422a-f8da-407b-b102-9b9f7f073c85" />
+
+ 
+ 
+ 
+<img width="934" height="898" alt="07_synthesis_proof_2" src="https://github.com/user-attachments/assets/2d3dc5bc-ef08-4266-8c21-cfc2e496e534" />
+
+ 
+ 
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 3 — Apply 100 MHz Clock Constraint</b></summary>
+ 
+<br>
+ 
+### Picking the Clock Port
+ 
+The wrapper has two clock inputs, `wb_clk_i` and `user_clock2`. I used `wb_clk_i` because it is the Wishbone clock and the one connected to `debug_regs`, where all the flip-flops are. `user_clock2` isn't connected to anything in this version.
+ 
+### Constraint File
+ 
+100 MHz works out to a 10 ns period. I also gave the Wishbone inputs and outputs 2 ns of external delay each.
+ 
+```tcl
+create_clock -name wb_clk_i -period 10.0 [get_ports wb_clk_i]
+ 
+set_input_delay 2.0 -clock wb_clk_i [get_ports {wbs_stb_i wbs_cyc_i wbs_we_i wbs_sel_i wbs_dat_i wbs_adr_i}]
+set_output_delay 2.0 -clock wb_clk_i [get_ports {wbs_ack_o wbs_dat_o}]
+```
+ 
+### Did the Flow Pick It Up?
+ 
+Yes. Both Yosys logs print `Setting clock period to 10.0`, and the later timing reports use `wb_clk_i` as the clock.
+ 
+<img width="914" height="500" alt="08_clock_constraint" src="https://github.com/user-attachments/assets/1e0321d1-2e0c-4737-899f-1a5000d4d7ea" />
+
+ 
+ 
+ 
+These constraints only cover the Wishbone signals. The reset, GPIO and logic analyzer pins have no I/O timing set, which is why the OpenROAD GUI shows about 126 unconstrained pins in the screenshots below.
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 4 — Run the RTL-to-GDS Flow</b></summary>
+ 
+<br>
+ 
+```bash
+cd ~/VLSI/OpenROAD-flow-scripts/flow
+make DESIGN_CONFIG=./designs/sky130hd/user_project_wrapper/config.mk
+```
+ 
+### 1. Synthesis
+ 
+
+<img width="908" height="130" alt="11_synthesis_log" src="https://github.com/user-attachments/assets/256adb54-9f25-41bb-9144-b0387d7ec9fa" />
+
+ 
+ 
+ 
+The synthesized design is 5862 µm². The log says 100 % utilization, but that number means nothing yet because there is no floorplan at this point.
+ 
+---
+ 
+### 2. Floorplan
+ 
+<img width="910" height="130" alt="09_floorplan_log" src="https://github.com/user-attachments/assets/538147c6-13c0-4cf5-9f96-cacb0559be92" />
+
+ 
+ 
+ <img width="1100" height="804" alt="10_floorplan_gui" src="https://github.com/user-attachments/assets/9c0ac96c-358f-407a-be63-f514b43f04ee" />
+
+ 
+ 
+ 
+These screenshots show 6492 µm² at 45 % utilization, and every endpoint already has positive slack.
+ 
+From placement onwards the logs show 15 % instead. The cells only grew a little, so the drop comes from the core being roughly three times larger than in this floorplan. I had to rerun the floorplan stage (see Phase 6), and the later stages use that newer version.
+ 
+<!-- TODO: add one line here on what you changed to get the larger core (for example CORE_UTILIZATION or DIE_AREA in config.mk) -->
+ 
+---
+ 
+### 3. Placement
+ 
+<img width="913" height="782" alt="12_placement_log" src="https://github.com/user-attachments/assets/0d757a12-9809-4dce-924a-69e68b4a09f0" />
+
+ 
+ 
+ <img width="1144" height="609" alt="13_placement_gui" src="https://github.com/user-attachments/assets/7cdb0a7d-2156-4f4f-9d16-87d3d7f01296" />
+
+ 
+ 
+ 
+| Metric | Value |
+|---|---|
+| Design area | 6729 µm², 15 % utilization |
+| Wirelength estimate (HPWL) before | 11114.2 µm |
+| After detailed placement | 9884.0 µm (-11.1 %) |
+| After mirroring 14 cells | 9871.8 µm |
+| Overlaps, row and site alignment problems | 0 |
+| Edge spacing and padding violations | 0 |
+ 
+The cells sit in the top and left part of the core and the rest is empty. That is expected at 15 % utilization.
+ 
+---
+ 
+### 4. Clock Tree Synthesis
+ 
+<img width="1140" height="853" alt="14_cts_gui" src="https://github.com/user-attachments/assets/1378c110-c3db-4b17-b192-70f03ad43eb1" />
+
+ 
+ 
+ 
+| Metric | Value |
+|---|---|
+| Design area | 7034 µm², 15 % utilization |
+| HPWL before and after legalization | 10812.4 µm, no change |
+| Setup skew | 0.01 ns |
+| Worst setup / hold slack | 3.90 ns / 0.49 ns |
+| Runtime | 1.63 s |
+ 
+There are only 97 flip-flops to reach, so the clock tree is small and the skew is close to zero.
+ 
+---
+ 
+### 5. Routing
+ 
+<img width="1230" height="822" alt="15_routing_gui" src="https://github.com/user-attachments/assets/e1d2ab75-f8de-46ec-917a-714f289ff4d2" />
+
+ 
+ 
+ 
+| Layer | Wire length |
+|---|---|
+| li1 | 0 µm |
+| met1 | 4818 µm |
+| met2 | 6133 µm |
+| met3 | 1709 µm |
+| met4 | 496 µm |
+| met5 | 27 µm |
+| **Total** | **13186 µm** |
+ 
+The router used 3323 vias and finished with 0 routing violations and 0 antenna violations. The stage took 22.38 s, the longest of the stages I have timings for.
+ 
+---
+ 
+### 6. Fill Insertion and Final Database
+ 
+<img width="1218" height="887" alt="16_final_database_gui" src="https://github.com/user-attachments/assets/2cfd4f16-1f6d-4206-a4db-677ee2545972" />
+
+ 
+ 
+ 
+ORFS placed 5214 filler cells in the empty space. They take up 39222.62 µm², which is far more than the 7037 µm² of actual design, again because the core is mostly empty.
+ 
+| Cell type | Count | Area (µm²) |
+|---|---|---|
+| Fill cell | 5214 | 39222.62 |
+| Tap cell | 607 | 759.48 |
+| Antenna cell | 1 | 2.50 |
+| Clock buffer | 10 | 228.97 |
+| Timing repair buffer | 109 | 1076.03 |
+| Inverter | 2 | 10.01 |
+| Clock inverter | 6 | 76.32 |
+| Sequential cell | 97 | 2427.33 |
+| Multi-input combinational cell | 360 | 2456.11 |
+| **Total** | **6406** | **46259.37** |
+ 
+The power grid check passed too. All shapes on VDD and VSS are connected, and the worst IR drop on VDD is 9.26e-05 V (0.01 %).
+ 
+---
+ 
+### 7. Final GDS
+ 
+<img width="1175" height="825" alt="17_gds_klayout" src="https://github.com/user-attachments/assets/7c9b1800-fe91-455b-a6f0-f88bc235d405" />
+
+ 
+ 
+ 
+This is `6_final.gds` opened in KLayout 0.30.7.
+ 
+---
+ 
+### 8. Final Timing Report
+ 
+ <img width="916" height="815" alt="18_timing_paths" src="https://github.com/user-attachments/assets/2fc09c7c-69d2-4e9f-a004-79b5a9928374" />
+
+ 
+ 
+| Metric | Value |
+|---|---|
+| TNS | 0.00 |
+| WNS | 0.00 |
+| Worst setup slack | 3.94 ns |
+| Worst hold slack | 0.48 ns |
+| Setup / hold violations | 0 / 0 |
+| Max slew / fanout / capacitance violations | 0 / 0 / 0 |
+| Clock skew | 0.01 ns |
+| Minimum period | 6.06 ns (about 165 MHz) |
+ 
+The design meets 100 MHz with room to spare. The 3.94 ns path ends at an output, where 2 ns is already set aside for the output delay. Between flip-flops the worst slack is 7.95 ns.
+ 
+Here is how the worst slack moved through the flow:
+ 
+| Stage | Setup slack (ns) | Hold slack (ns) |
+|---|---|---|
+| Floorplan | 5.11 | 0.45 |
+| Global placement | 3.89 | 0.46 |
+| Detailed placement | 3.91 | 0.47 |
+| CTS | 3.90 | 0.49 |
+| Global route | 3.74 | 0.51 |
+| Finish | 3.94 | 0.48 |
+ 
+The biggest drop is at placement, when the tool starts estimating wire delay from real cell positions.
+ 
+Total power is 0.804 mW. The flip-flops use 48.7 %, the clock tree 44.7 % and the combinational logic 6.6 %.
+ 
+These results are for the typical corner only (`tt_025C_1v80`).
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 5 — Outputs for Gate-Level Verification</b></summary>
+ 
+<br>
+ 
+All of these are in `flow/results/sky130hd/user_project_wrapper/base/`, except the timing report, which is in the matching `flow/reports/` folder.
+ 
+| Output | File | Size | Made in stage |
+|---|---|---|---|
+| Synthesized netlist | `1_2_yosys.v` | 83 KB | Synthesis |
+| Routed database | `5_2_route.odb` | 3.0 MB | Detailed routing |
+| Filled database | `6_1_fill.odb` | 4.6 MB | Fill |
+| Final database | `6_final.odb` | 4.6 MB | Finish |
+| Final netlist | `6_final.v` | 62 KB | Finish |
+| Final GDS | `6_final.gds` | 1.3 MB | Finish |
+| Timing report | `6_finish.rpt` | 19 KB | Finish |
+ 
+### Synthesized Netlist
+ 
+<img width="1062" height="833" alt="19_synthesized_netlist" src="https://github.com/user-attachments/assets/c62d3bff-5e7c-40be-9007-8d57b7b7fae9" />
+
+ 
+ 
+ 
+This is the end of `1_2_yosys.v`. The RTL has been mapped to Sky130 cells, and the `src` comments still point back to the original Verilog lines.
+ 
+### Final Netlist
+ 
+<img width="961" height="861" alt="20_final_netlist_summary" src="https://github.com/user-attachments/assets/14939695-1efe-46fd-bda2-c53c7e384386" />
+
+ <img width="628" height="842" alt="21_final_netlist_header" src="https://github.com/user-attachments/assets/6dfd9b19-c308-4500-b8ba-3b32071a6438" />
+
+ <img width="748" height="597" alt="22_final_netlist_cells" src="https://github.com/user-attachments/assets/5ef0bc55-66b0-4b1a-8bf6-30a63d932e8f" />
+
+ <img width="747" height="876" alt="23_final_netlist_ports" src="https://github.com/user-attachments/assets/980dd8eb-0e4a-4aba-8608-8f89fbe1cec6" />
+
+`6_final.v` is a single flat module of 2008 lines with the same ports as the RTL wrapper.
+ 
+The cell counts line up with the RTL. The 97 flip-flops are the two 32-bit debug registers, the 32-bit read data register and the acknowledge bit. The 169 `conb_1` cells tie outputs to a constant, and that matches the outputs nothing drives in this build: 128 `la_data_out`, 38 `io_oeb` and 3 `user_irq`.
+ 
+### Routed Database
+ 
+<img width="900" height="54" alt="25_routed_odb_size" src="https://github.com/user-attachments/assets/cbca20f2-7754-4b09-9472-64914f88914b" />
+<img width="1081" height="892" alt="24_routing_violations_log" src="https://github.com/user-attachments/assets/a2642a78-d268-40d3-9838-331176c5fea4" />
+
+ 
+ 
+ 
+The log shows the violations coming down from 88 to 5 to 0. After that the tool found one antenna violation, fixed it by adding an antenna cell and routed again. The last check shows 0 for everything.
+ 
+### Final Filled Database
+ 
+<img width="1124" height="978" alt="26_filled_database_gui" src="https://github.com/user-attachments/assets/7761b0fb-f507-4e7b-baa2-bc833540c15e" />
+
+ 
+ <img width="796" height="96" alt="27_filled_odb_size" src="https://github.com/user-attachments/assets/a4d7dfe4-d4e1-44ba-b86f-2ab55556a6f5" />
+
+ 
+I opened `6_1_fill.odb` directly with `read_db`. The red `No liberty libraries found` message is there because I loaded only the database and not the timing library. The layout still displays, but the timing panel stays empty.
+ 
+### Final GDS
+ 
+<img width="924" height="101" alt="28_gds_file_size" src="https://github.com/user-attachments/assets/c798ed78-e2f9-4f5f-bc57-a0f0a72897aa" />
+
+ <img width="1120" height="814" alt="29_gds_klayout_closeup" src="https://github.com/user-attachments/assets/eaffe6aa-ab61-4f0d-8acc-7f65a1674bfb" />
+
+ 
+ 
+### Timing Report
+ 
+```bash
+grep -n -Ei 'wns|tns|slack|setup|hold|violation' \
+  flow/reports/sky130hd/user_project_wrapper/base/6_finish.rpt
+```
+ 
+<img width="867" height="625" alt="30_final_timing_summary" src="https://github.com/user-attachments/assets/83ec76b3-2c84-4aca-849e-adf15d2d5bf7" />
+
+ 
+ 
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 6 — Debugging and Issue Resolution</b></summary>
+ 
+<br>
+ 
+| What went wrong | How I found it | What I did |
+|---|---|---|
+| The floorplan database was missing | `2_1_floorplan.odb` wasn't in the results folder | Deleted the failed stage's files and log, then reran the stage |
+| I wasn't sure what the output files were called | Listed the actual ORFS results folder | Used the names ORFS really generates |
+| Opening an `.odb` gave `Permission denied` | I had typed the file path as a shell command | Opened it inside OpenROAD with `read_db` |
+| `6_1_fill.odb` and `6_final.odb` looked like the same thing | Checked which stage writes each one | Listed them separately: one is written after fill, the other at the end of the flow |
+| `5_route_drc.rpt` was empty | The file size was 0 bytes | Checked the routing log instead, which shows 0 violations |
+ 
+Most of the trouble was with files, not with the design. Once the floorplan stage was rerun, the flow went through to GDS.
+ 
+</details>
+ 
+---
+ 
+### Week-4 Completion Checklist
+ 
+| Criterion | Status |
+|---|---|
+| Wrapper dependencies identified | ✅ |
+| ORFS design environment configured | ✅ |
+| RTL files organized | ✅ |
+| 100 MHz clock constraint applied | ✅ |
+| Full RTL-to-GDS flow completed | ✅ |
+| Final filled database and netlist generated | ✅ |
+| Outputs documented | ✅ |
+ 
+</details>
+ 
 ---
 
 <details>
