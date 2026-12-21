@@ -1147,7 +1147,8 @@ In practice this means the Caravel runs take noticeably longer and have a lot mo
 
 ### 1. user_pass_thru — PASS
 
-![user_pass_thru](./Week-3/screenshots/caravel_user_pass_thru.png)
+<img width="857" height="706" alt="image" src="https://github.com/user-attachments/assets/dc9e98a0-d372-43e7-a09e-4541eb3d51e2" />
+
 
 `Monitor: Test HK SPI Pass-thru (RTL) Passed` · `user_pass_thru_tb.v:319` · `$finish` at `3084512500` (1 ps).  
 All eight flash reads come back matching (`0x11`, `0x6f`, `0x00`, `0x00`, `0x0b`, `0x93`, `0x01`, `0x00`, `0x00`), the housekeeping reset sequence runs through, and the processor restarts the way it should.
@@ -1156,7 +1157,8 @@ All eight flash reads come back matching (`0x11`, `0x6f`, `0x00`, `0x00`, `0x0b`
 
 ### 2. uart — PASS
 
-![caravel uart](./Week-3/screenshots/caravel_uart.png)
+<img width="875" height="713" alt="image" src="https://github.com/user-attachments/assets/badf980a-7929-40ed-a75c-5634ef5ac1dc" />
+
 
 `UART Test (RTL) passed` · `uart_tb.v:109` · `$finish` at `6864662500` (1 ps).  
 There are `reg_debug_1` and `reg_debug_2` redefinition warnings from `firmware/defs.h` during compilation. They look alarming in red but they're harmless and don't affect the result.
@@ -1165,7 +1167,8 @@ There are `reg_debug_1` and `reg_debug_2` redefinition warnings from `firmware/d
 
 ### 3. sysctrl — FAIL
 
-![sysctrl failure](./Week-3/screenshots/caravel_sysctrl_fail.png)
+<img width="1104" height="708" alt="image" src="https://github.com/user-attachments/assets/e33b579e-9e39-470c-a639-4d3df1b53e3e" />
+
 
 `Monitor: Timeout, Test Sysctrl (RTL) Failed` · `sysctrl_tb.v:72` · `$finish` at `3999990000` (1 ps).  
 The log is just `+1000 cycles` repeating all the way to the watchdog limit. The system-control checker never reached the state it was waiting for, so there's nothing in the output to point at beyond the timeout itself.
@@ -1174,7 +1177,8 @@ The log is just `+1000 cycles` repeating all the way to the watchdog limit. The 
 
 ### 4. sram_exec — PASS
 
-![sram_exec](./Week-3/screenshots/caravel_sram_exec.png)
+<img width="870" height="704" alt="image" src="https://github.com/user-attachments/assets/f17634bb-1095-4cb5-8ee2-24bfea37a6fe" />
+
 
 `Monitor: Test SRAM exec (RTL) called SRAM routine` then `Monitor: Test SRAM exec (RTL) Passed` · `sram_exec_tb.v:94` · `$finish` at `3218690000` (1 ps).  
 GPIO state counts up cleanly from `0000` through to `1001`, which is how you can tell the routine really did execute out of SRAM rather than silently falling back to flash.
@@ -1183,7 +1187,8 @@ GPIO state counts up cleanly from `0000` through to `1001`, which is how you can
 
 ### 5. spi_master — PASS
 
-![caravel spi_master](./Week-3/screenshots/caravel_spi_master.png)
+<img width="871" height="703" alt="image" src="https://github.com/user-attachments/assets/2ba7d357-cd67-4faa-bc66-bb3608373b4f" />
+
 
 `Monitor: Test SPI Master (RTL) Passed` · `spi_master_tb.v:152` · `$finish` at `4378090000` (1 ps).  
 Same byte sequence as the standalone version (`0x63`, `0x57`, `0xb5`, `0x00`, `0x23`, `0x20`), all matching. Good sign that the block behaves identically whether or not the rest of the chip is around it.
@@ -1192,7 +1197,7 @@ Same byte sequence as the standalone version (`0x63`, `0x57`, `0xb5`, `0x00`, `0
 
 ### 6. pullupdown — PASS
 
-![pullupdown](./Week-3/screenshots/caravel_pullupdown.png)
+<img width="922" height="709" alt="image" src="https://github.com/user-attachments/assets/51d9a46f-9519-476e-bbc0-af8ff71d5276" />
 
 `Monitor: GPIO 37-32 pull-up/down check passed` then `Monitor: Test Pullupdown (RTL) Passed` · `pullupdown_tb.v:199` · `$finish` at `10957762500` (1 ps).  
 The `Mgmt GPIO state` lines show the `z` bits resolving to the pulled values on GPIO 37 to 32, which is exactly what the pull configuration is supposed to do. Longest-running test in either suite.
@@ -1201,7 +1206,8 @@ The `Mgmt GPIO state` lines show the `z` bits resolving to the pulled values on 
 
 ### 7. pll — FAIL
 
-![pll failure](./Week-3/screenshots/caravel_pll_fail.png)
+<img width="898" height="698" alt="image" src="https://github.com/user-attachments/assets/45b5b0ea-e9ed-43d5-96d8-cb5cd436e885" />
+
 
 `Monitor: Test 1 PLL (RTL) Started` → `Monitor: Test 2 PLL (RTL) Started` → `Monitor: Test PLL Failed` · `pll_tb.v:104` · `$finish` at `570610000` (1 ps).
 
@@ -1216,7 +1222,8 @@ This is the more interesting of the two Caravel failures, because it isn't a tim
 
 ### 8. pass_thru_fix — PASS
 
-![pass_thru_fix](./Week-3/screenshots/caravel_pass_thru_fix.png)
+<img width="924" height="697" alt="image" src="https://github.com/user-attachments/assets/75352192-19b6-4c11-ac5b-bc1326263fb9" />
+
 
 `Monitor: User flash data meets setup time.` · `Monitor: Primary flash data meets setup time.` · `Monitor: Test HK SPI Pass-thru fix (RTL) Passed` · `pass_thru_fix_tb.v:259` · `$finish` at `537280000` (1 ps).
 
@@ -1224,7 +1231,8 @@ This is the more interesting of the two Caravel failures, because it isn't a tim
 
 ### 9. mem — PASS
 
-![caravel mem](./Week-3/screenshots/caravel_mem.png)
+<img width="880" height="713" alt="image" src="https://github.com/user-attachments/assets/e38b6710-e24f-4f4a-9bdc-dff395977f59" />
+
 
 `Test MEM (RTL) [byte rw] passed` and `Test MEM (RTL) [byte w word r] passed` · `mem_tb.v:184` · `$finish` at `7590830000` (1 ps).
 
@@ -1232,7 +1240,8 @@ This is the more interesting of the two Caravel failures, because it isn't a tim
 
 ### 10. hkspi_power — PASS
 
-![hkspi_power](./Week-3/screenshots/caravel_hkspi_power.png)
+<img width="892" height="713" alt="image" src="https://github.com/user-attachments/assets/9139aacb-9eb5-4e5a-a7fa-dda81aa845ec" />
+
 
 `Monitor: Test HK SPI (RTL) Passed` · `hkspi_power_tb.v:362` · `$finish` at `61410000` (1 ps).  
 All 19 housekeeping registers read back their expected values, including the manufacturer and product ID registers (`0x04`, `0x56`, `0x11`) and the mask-revision registers (`0xff`, `0xef`, `0xff`). This is also the fastest test in the suite by a wide margin.
@@ -1241,7 +1250,8 @@ All 19 housekeeping registers read back their expected values, including the man
 
 ### 11. gpio_mgmt — PASS
 
-![caravel gpio_mgmt](./Week-3/screenshots/caravel_gpio_mgmt.png)
+<img width="888" height="715" alt="image" src="https://github.com/user-attachments/assets/eb81d8ec-0195-48ad-b46b-9ccf37b3efa5" />
+
 
 `Monitor: Test Mgmt GPIO (RTL) Passed` · `gpio_mgmt_tb.v:204` · `$finish` at `939187500` (1 ps).
 
@@ -1249,7 +1259,8 @@ All 19 housekeeping registers read back their expected values, including the man
 
 ### 12. hkspi — PASS
 
-![hkspi](./Week-3/screenshots/caravel_hkspi.png)
+<img width="889" height="714" alt="image" src="https://github.com/user-attachments/assets/a98548f6-e5db-4332-88c9-366010af9a31" />
+
 
 `Monitor: Test HK SPI (RTL) Passed` · `hkspi_tb.v:363` · `$finish` at `61410000` (1 ps).  
 Same register sweep as `hkspi_power`, just without the power-pin instrumentation, and it finishes at the same timestamp.
