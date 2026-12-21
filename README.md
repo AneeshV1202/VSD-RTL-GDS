@@ -1977,14 +1977,549 @@ Most of the trouble was with files, not with the design. Once the floorplan stag
 
 <details>
 <summary><b>WEEK-5 — Gate-Level Simulation of VSDSquadron SoC</b></summary>
-
+ 
 <br>
-
-Post-layout netlist and SDF-annotated gate-level simulation of the Caravel-based VSDSquadron SoC.
-
-Documentation and proofs: [`Week-5/`](./Week-5)
-
+ 
+### Objective
+ 
+In Week-3 I ran the block tests on the RTL. In Week-4 I turned the user project wrapper into a real netlist. This week I ran the same tests again at gate level and checked whether the results were still the same.
+ 
+### Week-5 at a Glance
+ 
+| Item | Detail |
+|---|---|
+| Netlist from Week-4 | `6_final.v` (62 KB) |
+| Simulator | Icarus Verilog (`iverilog` + `vvp`) |
+| GLS command | `make SIM=GL` |
+| Waveform viewer | GTKWave |
+| Standalone tests | 7 run, 4 PASS / 3 FAIL, same as RTL |
+| Caravel tests | 12 run, 10 PASS / 2 FAIL, same as RTL |
+ 
+---
+ 
+<details>
+<summary><b>PHASE 1 — Prepare Gate-Level Netlist Integration</b></summary>
+ 
+<br>
+ 
+### Which Netlist I Used
+ 
+Week-4 left two Verilog netlists in the results folder:
+ 
+| File | Size | What it is |
+|---|---|---|
+| `1_2_yosys.v` | 83 KB | Netlist straight after synthesis |
+| `6_final.v` | 62 KB | Netlist after placement, CTS and routing |
+ 
+I picked `6_final.v`. It has everything that was added during physical design, like the clock tree buffers, so it is the closest one to the final layout.
+ 
+```text
+~/VLSI/OpenROAD-flow-scripts/flow/results/sky130hd/user_project_wrapper/base/6_final.v
+```
+ 
+<!-- PASTE IMAGE 01 HERE: 01_netlist_files.png -->
+ 
+ 
+ 
+<!-- PASTE IMAGE 02 HERE: 02_netlist_check.png -->
+ 
+ 
+ 
+The second screenshot is a quick check that the file is ready for simulation. The top module is still called `user_project_wrapper`, and everything inside it is a `sky130_fd_sc_hd__` cell.
+ 
+### Which Library Files Are Needed
+ 
+A gate-level netlist only lists cells and wires. The simulator also needs a Verilog model for each cell, and not every file in the PDK is useful for that.
+ 
+| File | What it is for | Needed for GLS? |
+|---|---|---|
+| `sky130_fd_sc_hd_merged.lef` | Physical outline of the cells | No |
+| `sky130_fd_sc_hd__tt_025C_1v80.lib` | Timing and power data | No |
+| `sky130hd.cdl` | Transistor-level (SPICE) netlist | No |
+| `sky130_fd_sc_hd.v` and `primitives.v` | Verilog models of the cells | Yes |
+ 
 </details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 2 — Modify Verification Flow for GLS</b></summary>
+ 
+<br>
+ 
+I kept the Week-3 Makefile and changed its gate-level section instead of writing a new flow. Before touching it, I saved a copy so I could always go back to the RTL version.
+ 
+```bash
+cd ~/VLSI/vsdsquadron-soc/caravel_mgmt_soc_litex/verilog/dv/tests-standalone/spi_master
+cp Makefile Makefile.rtl_backup
+```
+ 
+<!-- PASTE IMAGE 04 HERE: 04_makefile_backup.png -->
+ 
+ 
+ 
+### The Change
+ 
+The highlighted line is the one I edited. It used to point at `__user_project_wrapper.v`, and now it points at my Week-4 netlist.
+ 
+```make
+ifeq ($(SIM),GL)
+...
+	iverilog -Ttyp -DFUNCTIONAL -DGL -DSIM -DUSE_POWER_PINS -DUNIT_DELAY=#1 \
+	  -f$(VERILOG_PATH)/includes/includes.gl.$(CONFIG) \
+	  -o $@ /home/mars/VLSI/OpenROAD-flow-scripts/flow/results/sky130hd/user_project_wrapper/base/6_final.v $<
+```
+ 
+<!-- PASTE IMAGE 03 HERE: 03_makefile_change.png -->
+ 
+ 
+ 
+| Part | RTL run | GLS run |
+|---|---|---|
+| Command | `make` | `make SIM=GL` |
+| Include file | `includes.rtl.standalone` | `includes.gl.standalone` |
+| Extra defines | none | `-DGL -DUSE_POWER_PINS` |
+| Wrapper file | `__user_project_wrapper.v` | `6_final.v` |
+| Waveform | `RTL-<test>.vcd` | `GL-<test>.vcd` |
+ 
+The `SIM=GL` part matters. The Makefile defaults to RTL, so a plain `make` runs the old simulation without any warning.
+ 
+<!-- TODO: this screenshot shows the spi_master Makefile. Confirm which other tests got the same edit. -->
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 3 — Run GLS for Standalone Tests</b></summary>
+ 
+<br>
+ 
+```bash
+cd ~/VLSI/vsdsquadron-soc/caravel_mgmt_soc_litex/verilog/dv/tests-standalone/<test>
+make clean
+make SIM=GL
+```
+ 
+The testbench prints `(RTL)` or `(GL)` in its result line, so it is easy to tell which run a log came from. For each test, the RTL run is shown first and the GLS run after it.
+ 
+### 1. gpio_mgmt — PASS
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 05 HERE: 05_gpio_mgmt_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 06 HERE: 06_gpio_mgmt_gls.png -->
+ 
+ 
+ 
+### 2. mem — PASS
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 07 HERE: 07_mem_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 08 HERE: 08_mem_gls.png -->
+ 
+ 
+ 
+### 3. uart — PASS
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 09 HERE: 09_uart_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 10 HERE: 10_uart_gls.png -->
+ 
+ 
+ 
+### 4. timer — FAIL (also fails in RTL)
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 11 HERE: 11_timer_rtl.png -->
+ 
+ 
+ 
+<!-- PASTE IMAGE 13 HERE: 13_timer_rtl_2.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 12 HERE: 12_timer_gls.png -->
+ 
+ 
+ 
+The message says `Test GPIO`, but this is the timer test. The log shows it coming from `timer_tb.v`.
+ 
+### 5. irq — FAIL (also fails in RTL)
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 14 HERE: 14_irq_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 15 HERE: 15_irq_gls.png -->
+ 
+ 
+ 
+### 6. debug — FAIL (also fails in RTL)
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 16 HERE: 16_debug_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 17 HERE: 17_debug_gls.png -->
+ 
+ 
+ 
+Both runs get as far as `Executing SRAM read` and then time out. The compile line in this GLS run points to `caravel/verilog/gl/__user_project_wrapper.v`, not to `6_final.v`.
+ 
+<!-- TODO: either rerun debug with 6_final.v or keep the sentence above. -->
+ 
+### 7. spi_master — PASS
+ 
+RTL:
+ 
+<!-- PASTE IMAGE 18 HERE: 18_spi_master_rtl.png -->
+ 
+ 
+ 
+GLS:
+ 
+<!-- PASTE IMAGE 19 HERE: 19_spi_master_gls.png -->
+ 
+ 
+ 
+### Standalone GLS Result Table
+ 
+| Test | RTL status (Week-3) | GLS status | RTL end time (ps) | GLS end time (ps) |
+|---|---|---|---|---|
+| gpio_mgmt | ✅ PASS | ✅ PASS | 939112500 | 939113500 |
+| mem | ✅ PASS | ✅ PASS | 9159312500 | 9159312500 |
+| uart | ✅ PASS | ✅ PASS | 3772762500 | 3772763500 |
+| timer | ❌ FAIL | ❌ FAIL | 1249987500 | 1249987500 |
+| irq | ❌ FAIL | ❌ FAIL | 1249987500 | 1249987500 |
+| debug | ❌ FAIL | ❌ FAIL | 1499987500 | not in screenshot |
+| spi_master | ✅ PASS | ✅ PASS | 5027837500 | 5027838500 |
+ 
+**4 PASS / 3 FAIL, the same as Week-3.** Where the end times differ, it is only by 1 ns.
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 4 — Run GLS for Caravel Integrated Tests</b></summary>
+ 
+<br>
+ 
+The Caravel tests bring in the whole chip, so they needed more setup. I edited both the Makefile and the include file `includes.gl.caravel`.
+ 
+<!-- PASTE IMAGE 20 HERE: 20_caravel_include_file.png -->
+ 
+ 
+ 
+Not everything in this file is gate level. The pads, `mprj_io.v`, `simple_por.v` and the DFFRAM are still read from the `rtl` folder. Housekeeping, clocking, the GPIO blocks and the management core come from the `gl` folder.
+ 
+### Caravel GLS Result Table
+ 
+The GLS end times are read from the waveforms in Phase 5.
+ 
+| Test | RTL status (Week-3) | GLS status | RTL end time (ns) | GLS end time (ns) |
+|---|---|---|---|---|
+| user_pass_thru | ✅ PASS | ✅ PASS | 3084512.5 | 3057537.5 |
+| uart | ✅ PASS | ✅ PASS | 6864662.5 | 6896537.5 |
+| sysctrl | ❌ FAIL | ❌ FAIL | 3999990 | 3999990 |
+| sram_exec | ✅ PASS | ✅ PASS | 3218690 | 3218690 |
+| spi_master | ✅ PASS | ✅ PASS | 4378090 | 4378090 |
+| pullupdown | ✅ PASS | ✅ PASS | 10957762.5 | 10957762.5 |
+| pll | ❌ FAIL | ❌ FAIL | 570610 | 570610 |
+| pass_thru_fix | ✅ PASS | ✅ PASS | 537280 | 536440 |
+| mem | ✅ PASS | ✅ PASS | 7590830 | 7590830 |
+| hkspi_power | ✅ PASS | ✅ PASS | 61410 | 61410 |
+| gpio_mgmt | ✅ PASS | ✅ PASS | 939187.5 | 939188.5 |
+| hkspi | ✅ PASS | ✅ PASS | 61410 | 61410 |
+ 
+**10 PASS / 2 FAIL, the same as Week-3.**
+ 
+<!-- TODO: add the console screenshots showing "(GL) Passed" / "(GL) Failed" for these 12 tests. The notes only had waveforms. -->
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 5 — GTKWave Visualization</b></summary>
+ 
+<br>
+ 
+Each GLS run leaves a `GL-<test>.vcd` file, which I opened like this:
+ 
+```bash
+gtkwave GL-<test>.vcd
+```
+ 
+### Key Signals
+ 
+| Signal | What it tells me |
+|---|---|
+| `RSTB` | When the chip comes out of reset |
+| `clock` | The clock is running for the whole test |
+| `checkbits` | Progress codes the firmware sends out for the testbench to check |
+| `spivalue` | The byte read back over SPI |
+| `uart_tx` | Serial data coming out of the chip |
+ 
+## Standalone Waveforms
+ 
+### debug
+ 
+<!-- PASTE IMAGE 21 HERE: 21_wave_standalone_debug.png -->
+ 
+ 
+ 
+`uart_rx` is busy until roughly 370 µs and then goes quiet. `uart_tx` stays high in this view, so the chip never seems to reply. That fits with the timeout.
+ 
+### mem
+ 
+<!-- PASTE IMAGE 22 HERE: 22_wave_standalone_mem.png -->
+ 
+ 
+ 
+This one only covers the first 41 µs, so it shows the reset and the clock starting but not the memory checks.
+ 
+### uart
+ 
+<!-- PASTE IMAGE 23 HERE: 23_wave_standalone_uart.png -->
+ 
+ 
+ 
+`uart_tx` starts toggling a little before 0.5 ms and keeps sending data until the end.
+ 
+### irq
+ 
+<!-- PASTE IMAGE 24 HERE: 24_wave_standalone_irq.png -->
+ 
+ 
+ 
+`status` changes from 0 to 5 at around 250 µs, so the firmware does start. `checkbits` stays at 0, which means the value the test is waiting for never shows up.
+ 
+### gpio_mgmt
+ 
+<!-- PASTE IMAGE 25 HERE: 25_wave_standalone_gpio_mgmt.png -->
+ 
+ 
+ 
+This is zoomed in on the start, where `RSTB` goes high and the clock is running.
+ 
+### spi_master
+ 
+<!-- PASTE IMAGE 26 HERE: 26_wave_standalone_spi_master.png -->
+ 
+ 
+ 
+`spivalue` steps through `93, 01, 00, 13, 02, 63, 57, B5`. The later bytes are the same ones the console log checks.
+ 
+### timer
+ 
+<!-- PASTE IMAGE 27 HERE: 27_wave_standalone_timer.png -->
+ 
+ 
+ 
+`countbits` goes `DCBA86A7`, `DCBA7547`, `DCBA63E7`. The timer is counting down, so it isn't dead. The test still runs out of time before it gets the result it wants.
+ 
+## Caravel Waveforms
+ 
+### gpio_mgmt
+ 
+<!-- PASTE IMAGE 28 HERE: 28_wave_caravel_gpio_mgmt.png -->
+ 
+ 
+ 
+The `gpio` pin pulses as the firmware blinks it.
+ 
+### mem
+ 
+<!-- PASTE IMAGE 29 HERE: 29_wave_caravel_mem.png -->
+ 
+ 
+ 
+`checkbits` moves through `A040`, `A020`, `A010` and `A050` as each part of the test runs.
+ 
+### hkspi
+ 
+<!-- PASTE IMAGE 30 HERE: 30_wave_caravel_hkspi.png -->
+ 
+ 
+ 
+`SCK` and `SDI` are active, which is the testbench reading the housekeeping registers over SPI.
+ 
+### uart
+ 
+<!-- PASTE IMAGE 31 HERE: 31_wave_caravel_uart.png -->
+ 
+ 
+ 
+`checkbits` becomes `A000` and `uart_tx` starts sending right after.
+ 
+### pullupdown
+ 
+<!-- PASTE IMAGE 32 HERE: 32_wave_caravel_pullupdown.png -->
+ 
+ 
+ 
+`checkbits_hi` keeps changing as the test steps through the pull-up and pull-down settings.
+ 
+### hkspi_power
+ 
+<!-- PASTE IMAGE 33 HERE: 33_wave_caravel_hkspi_power.png -->
+ 
+ 
+ 
+Here `SDO` is visible too, so the register values can be seen coming back out.
+ 
+### pass_thru_fix
+ 
+<!-- PASTE IMAGE 34 HERE: 34_wave_caravel_pass_thru_fix.png -->
+ 
+ 
+ 
+Nothing much happens until about 500 µs. Then the SPI pins and the user flash pins (`user_clk`, `user_csb`, `user_io0`, `user_io1`) all become active together.
+ 
+### user_pass_thru
+ 
+<!-- PASTE IMAGE 35 HERE: 35_wave_caravel_user_pass_thru.png -->
+ 
+ 
+ 
+The housekeeping SPI activity shows up on the user flash pins at the same time, and `checkbits` reaches `A500`.
+ 
+### pll
+ 
+<!-- PASTE IMAGE 36 HERE: 36_wave_caravel_pll.png -->
+ 
+ 
+ 
+`checkbits` reaches `A040` and then `A042`, and the run ends at 570610 ns. That is the same point where the RTL test failed.
+ 
+### spi_master
+ 
+<!-- PASTE IMAGE 37 HERE: 37_wave_caravel_spi_master.png -->
+ 
+ 
+ 
+The bytes come in the same order as in the standalone run.
+ 
+### sram_exec
+ 
+<!-- PASTE IMAGE 38 HERE: 38_wave_caravel_sram_exec.png -->
+ 
+ 
+ 
+`status` changes from 5 to A close to the end, and `checkbits` starts changing right after it.
+ 
+### sysctrl
+ 
+<!-- PASTE IMAGE 39 HERE: 39_wave_caravel_sysctrl.png -->
+ 
+ 
+ 
+`checkbits` gets to `A042` and stays there, while `spivalue` turns unknown (red) from about 1.3 ms. The run then continues until the timeout.
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 6 — RTL vs GLS Comparison</b></summary>
+ 
+<br>
+ 
+| Suite | Tests | Pass in both | Fail in both | Different result |
+|---|---|---|---|---|
+| Standalone | 7 | 4 | 3 | 0 |
+| Caravel | 12 | 10 | 2 | 0 |
+| **Total** | **19** | **14** | **5** | **0** |
+ 
+**Do the results match?** Yes. Every test that passed in RTL also passed in GLS, and the same five failed in both: `timer`, `irq`, `debug`, `sysctrl` and `pll`.
+ 
+**Is anything different?** Only when some of the tests finish. Most end at the same time or 1 ns apart. Three Caravel tests are further off:
+ 
+| Test | GLS compared with RTL |
+|---|---|
+| uart | 31.9 µs later |
+| user_pass_thru | 27.0 µs earlier |
+| pass_thru_fix | 0.84 µs earlier |
+ 
+I haven't traced why these three move, but their pass or fail result doesn't change.
+ 
+**What this doesn't prove.** These runs use a fixed unit delay for the gates (`-DUNIT_DELAY=#1`), not the real delays from the layout. So this checks the logic and not the speed. For speed I'm relying on the Week-4 timing report, which met 100 MHz for the wrapper.
+ 
+The standalone tests are also mainly a check of the management core. In the `mem` waveform, the testbench contains only the SPI flash and `mgmt_core_wrapper`, and the user project wrapper isn't there. The wrapper matters more in the Caravel tests.
+ 
+</details>
+ 
+---
+ 
+<details>
+<summary><b>PHASE 7 — Debugging</b></summary>
+ 
+<br>
+ 
+There were no pass/fail mismatches to chase. Most of my time went into getting the gate-level simulation to build and finish.
+ 
+| Problem | What I found | What I did |
+|---|---|---|
+| The first "GLS" run was really RTL | The `gpio_mgmt` log said `(RTL) Passed`, because the Makefile defaults to `SIM ?= RTL` | Ran it with `make SIM=GL` |
+| Missing files | `includes.gl.standalone` listed `gl/mgmt_core.v` and `gl/DFFRAM.v`, which aren't in the repo | Changed the include file to use the files that are there: `mgmt_core_wrapper.v`, `RAM128.v` and `RAM256.v` |
+| My netlist wasn't in the Caravel folder | `6_final.v` was only in the ORFS results | Copied it into `caravel/verilog/gl/` |
+| Wrong PDK path | `PDK_ROOT` pointed to another user's folder (`/home/vsduser/.ciel`) | Changed it to `/home/mars/pdk` |
+| `cpos/cneg` errors in every run | They come from analog reference pins on the I/O pads that aren't used here | Turned the messages off with `-DS8IOM0S8_TOP_VREFCAPV2_DIS_ERR_MSGS` |
+| Caravel GLS took hours | `gdb` backtraces showed `vvp` was still moving, so it was slow and not stuck. An old `vvp` process had also been running for over 6 hours | Killed the old process and ran one simulation at a time |
+ 
+I also looked for a faster way to run the Caravel tests. Verilator didn't work because it doesn't support the `tranif1` switches in the pad models. Flattening the design in Yosys failed too, because `ring_osc2x13.v` uses a `real` variable.
+ 
+### Still Open
+ 
+`timer`, `irq`, `debug`, `sysctrl` and `pll` still fail. They failed the same way on the RTL in Week-3, so the gate-level netlist didn't cause it. I haven't found the root cause yet.
+ 
+</details>
+ 
+---
+ 
+### Week-5 Completion Checklist
+ 
+| Criterion | Status |
+|---|---|
+| Makefile modified for GLS | ✅ |
+| All standalone tests run in GLS | ✅ 7/7 |
+| All Caravel tests run in GLS | ✅ 12/12 |
+| GLS results match RTL | ✅ 19/19 |
+| GTKWave waveforms captured | ✅ |
+| Cause of the 5 shared failures found | ⬜ Still open |
+ 
+</details>
+ 
 
 ---
 
