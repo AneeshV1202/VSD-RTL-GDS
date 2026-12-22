@@ -2439,13 +2439,474 @@ The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)
 ---
 
 <details>
-<summary><b>WEEK-6 — Full SoC Implementation</b></summary>
+<summary><b>WEEK-6 — Independent Block Implementation and Gate-Level Validation</b></summary>
 
 <br>
 
-End-to-end implementation of [vsdsquadron-soc](https://github.com/vsdip/vsdsquadron-soc), using the environment and toolchain control built up in Week-2.
+### Objective
 
-Documentation and proofs: [`Week-6/`](./Week-6)
+This week there were no steps to follow. I had to pick one block from the VSDSquadron SoC, take it from RTL to GDS on my own, and then check at gate level that it still works. I chose `digital_pll`.
+
+### Week-6 at a Glance
+
+| Item | Detail |
+|---|---|
+| Block | `digital_pll` |
+| Platform | `sky130hd` |
+| Die size | 100 × 100 µm, 46 % used |
+| Clocks | `osc` at 100 MHz, ring clock at 200 MHz |
+| Cells after synthesis | 439 (3151.77 µm²) |
+| Timing | Met, with 1.54 ns of setup slack at 200 MHz |
+| Routing | 0 violations |
+| Full flow runtime | 67 s |
+| RTL simulation | Locks at 200 MHz |
+| Gate-level simulation, synthesized netlist | Locks at 200 MHz |
+| Gate-level simulation, final routed netlist | Locks at 199 MHz |
+| Biggest problem | OpenROAD deleted most of the ring oscillator in my first run. Phase 7 has the cause and the fix |
+
+---
+
+<details>
+<summary><b>PHASE 1 — Block Selection and Analysis</b></summary>
+
+<br>
+
+### Why This Block
+
+`digital_pll` is small, but it isn't an ordinary digital block. It makes its own clock using a ring of standard cells, with no analog parts. That makes it a good test of the flow, because the tools normally don't expect a loop like that. It also sits in `caravel_core.v` as `pll`, so it is a real part of the SoC.
+
+### How It Works
+
+The ring oscillator is a loop of 13 inverting stages, so it never settles and keeps toggling. That toggling is the output clock.
+
+There are 26 trim bits. Each one that is turned on adds a bit of delay and slows the ring down. The controller counts how many ring clocks fit in one reference period, compares that with `div`, and adds or removes trim until they match.
+
+If `dco` is 1, the controller is switched off and the trim comes directly from `ext_trim`.
+
+### Inputs and Outputs
+
+| Port | Direction | Width | What it does |
+|---|---|---|---|
+| `resetb` | in | 1 | Reset, active low |
+| `enable` | in | 1 | Turns the PLL on |
+| `osc` | in | 1 | Reference clock to lock to |
+| `div` | in | 5 | How many times faster than `osc` the output should be |
+| `dco` | in | 1 | 1 = use `ext_trim` instead of the controller |
+| `ext_trim` | in | 26 | Manual trim value |
+| `clockp` | out | 2 | Two output clocks, about 90° apart |
+| `VPWR`, `VGND` | in | 1 each | Power pins, only with `USE_POWER_PINS` |
+
+### RTL Hierarchy
+
+```text
+digital_pll                                 digital_pll.v
+├── ringosc : ring_osc2x13                  ring_osc2x13.v
+│   ├── dstage[0..11] : delay_stage         12 stages, 7 cells each
+│   ├── iss : start_stage                   1 stage, 9 cells, has the reset
+│   └── ibufp00/01, ibufp10/11              output inverters
+├── pll_control : digital_pll_controller    digital_pll_controller.v
+├── clockp_buffer_0                         clkbuf_16
+└── clockp_buffer_1                         clkbuf_16
+```
+
+### Files Needed
+
+| File | Why |
+|---|---|
+| `digital_pll.v` | Top module |
+| `digital_pll_controller.v` | Counts, compares and sets the trim |
+| `ring_osc2x13.v` | The ring, plus `delay_stage` and `start_stage` |
+| Sky130 HD cell library | The ring is built directly from Sky130 cells |
+
+### Block Diagram
+
+<!-- PASTE YOUR HAND-DRAWN BLOCK DIAGRAM HERE. Save it as Week-6-images/00_block_diagram.png, then replace this comment with:
+<img alt="00_block_diagram" src="Week-6-images/00_block_diagram.png" />
+-->
+
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 2 — RTL-to-GDS Implementation</b></summary>
+
+<br>
+
+### Setup
+
+I used the same ORFS layout as in Week-4: RTL in `designs/src/digital_pll`, and `config.mk` and `constraint.sdc` in `designs/sky130hd/digital_pll`.
+
+I ran the flow twice. The first run finished cleanly but gave me a PLL that didn't work, so I fixed the cause and ran it again. Everything in Phases 2 and 3 is from the second run. Phase 7 covers what went wrong in the first one.
+
+| Setting | Value | Reason |
+|---|---|---|
+| `VERILOG_DEFINES` | `-DSIM` | `digital_pll.v` includes the other two files by itself unless `SIM` is set. Without this, every module would be read twice |
+| Die area | 100 × 100 µm | My first run used 250 × 250 µm and was only 6 % full |
+| `osc` clock | 10 ns | 100 MHz, as asked in the task |
+| `ring_clk` clock | 5 ns | The controller runs on the ring's output, so it needs its own clock. 200 MHz is the lock target |
+| Input delay | 2 ns | |
+| Three Tcl hooks | `ring_protect.tcl`, `ring_unprotect.tcl` | They keep the ring cells from being deleted (Phase 7) |
+
+```tcl
+# Reference clock: 100 MHz limit from the task
+create_clock -name osc -period 10.0 [get_ports osc]
+
+# The controller runs on the ring's own output. 5 ns = 200 MHz, the lock target
+create_clock -name ring_clk -period 5.0 [get_pins ringosc/ibufp01/Y]
+set_clock_groups -asynchronous -group [get_clocks osc] -group [get_clocks ring_clk]
+
+set_input_delay 2.0 -clock osc [all_inputs -no_clocks]
+
+# clockp is a clock output, not data, so it has no arrival time to meet
+set_false_path -to [get_ports clockp*]
+```
+
+---
+
+### 1. Synthesis
+
+<img width="655" height="499" alt="01_synthesis_log" src="Week-6-images/01_synthesis_log.png" />
+
+| Module | Cells | Area (µm²) |
+|---|---|---|
+| `digital_pll_controller` | 254 | 1826.75 |
+| `ring_osc2x13` (with all its stages) | 97 | 915.88 |
+| Top-level logic and output buffers | 88 | 409.14 |
+| **Total** | **439** | **3151.77** |
+
+There are 23 flip-flops, all in the controller.
+
+The line to look for in this log is `Removed 0 unused instances`. In my first run it said 171, and that is where part of the ring disappeared.
+
+---
+
+### 2. Floorplan
+
+<img width="657" height="498" alt="02_floorplan_log" src="Week-6-images/02_floorplan_log.png" />
+
+<img width="755" height="510" alt="03_floorplan_layers" src="Week-6-images/03_floorplan_layers.png" />
+
+| Item | Value |
+|---|---|
+| Die | 100 × 100 µm |
+| Core area | 7807.49 µm² |
+| Rows | 32 |
+| Cells | 439 |
+| Tap cells | 102 |
+| Utilization | 40 %, or 42 % with tap cells |
+
+---
+
+### 3. Placement
+
+<img width="659" height="504" alt="04_placement_log" src="Week-6-images/04_placement_log.png" />
+
+| Item | Value |
+|---|---|
+| Buffers added on the pins | 34 inputs, 2 outputs |
+| Design area | 3538 µm², 45 % |
+| Wirelength estimate before | 5710.7 µm |
+| After detailed placement | 4948.4 µm (-13.3 %) |
+| After mirroring 23 cells | 4940.7 µm |
+
+---
+
+### 4. Clock Tree Synthesis
+
+<img width="658" height="496" alt="05_cts_log" src="Week-6-images/05_cts_log.png" />
+
+All 23 flip-flops run on the ring's own output, so that is where the clock tree was built.
+
+| Item | Value |
+|---|---|
+| Clock buffers added | 5 |
+| Flip-flops on each branch | 10 and 13 |
+| Setup skew | 0.00 ns |
+| Setup and hold violations | 0 |
+
+`osc` was skipped, and that is correct. It only goes to one flip-flop input, where it is sampled like normal data.
+
+---
+
+### 5. Routing
+
+<img width="660" height="459" alt="06_timing_routing" src="Week-6-images/06_timing_routing.png" />
+
+| Layer | Wire length |
+|---|---|
+| met1 | 2740 µm |
+| met2 | 3049 µm |
+| met3 | 282 µm |
+| met4 | 54 µm |
+| met5 | 0 µm |
+| **Total** | **6126 µm** |
+
+The router started with 107 violations and cleared them in four passes: 107 → 57 → 40 → 0. It used 2585 vias and took 38 s. There were also 0 antenna violations. After that, 816 filler cells were added to the empty space.
+
+---
+
+### 6. Final GDS
+
+<img width="657" height="701" alt="07_finish_runtime" src="Week-6-images/07_finish_runtime.png" />
+
+<img width="959" height="845" alt="08_gds_klayout" src="Week-6-images/08_gds_klayout.png" />
+
+<img width="958" height="845" alt="09_gds_klayout_closeup" src="Week-6-images/09_gds_klayout_closeup.png" />
+
+KLayout found a matching layout for every cell and no orphan cells. The whole flow took 67 s, and more than half of that was routing.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 3 — Generate Implementation Outputs</b></summary>
+
+<br>
+
+Everything is in `flow/results/sky130hd/digital_pll/base/`, except the timing report, which is in the `reports` folder.
+
+| Output | File | Size |
+|---|---|---|
+| Synthesized netlist | `1_2_yosys.v` | 74 KB |
+| Filled database | `5_3_fillcell.odb` | 1389 cells, 816 of them filler |
+| Final netlist | `6_final.v` | 69 KB |
+| Layout (DEF) | `6_final.def` | 417 KB |
+| Final GDS | `6_final.gds` | 709 KB |
+| Timing report | `6_finish.rpt` | |
+
+### Placed, Routed and Filled Layout
+
+<img width="1055" height="956" alt="10_routed_filled_gui" src="Week-6-images/10_routed_filled_gui.png" />
+
+The coloured squares are a heat map that the OpenROAD GUI draws on top of the layout. They are not part of the design.
+
+### Timing Report
+
+| Metric | Value |
+|---|---|
+| WNS / TNS | 0.00 / 0.00 |
+| Worst setup slack | 1.54 ns |
+| Worst hold slack | 0.36 ns |
+| Minimum period on `ring_clk` | 3.46 ns (289 MHz) |
+| Slew, fanout and capacitance violations | 0 |
+
+These are the paths between the controller's flip-flops, timed at the 200 MHz the PLL locks to. The longest one starts at the counter and ends at the trim value, which makes sense: that is the count, compare and adjust step. It could run at up to 289 MHz, so there is room to spare.
+
+`osc` shows no timed paths because nothing in the block is clocked by it.
+
+### Power and IR Drop
+
+| Metric | Value |
+|---|---|
+| Total power | 77.9 µW |
+| Worst IR drop on VDD | 12.9 µV |
+| Worst IR drop on VSS | 12.6 µV |
+
+The report shows almost no clock power, so the ring's 200 MHz switching isn't counted here. The real power, and the IR drop with it, will be higher than this.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 4 — Gate-Level Simulation</b></summary>
+
+<br>
+
+The testbench runs three checks and counts the output clock edges in 1000 ns, so the count is also the frequency in MHz.
+
+| Check | What it does |
+|---|---|
+| A | Manual mode with no trim. The ring runs as fast as it can |
+| B | Manual mode with 13 trim bits on. The ring should be slower |
+| C | Controller on, 25 MHz reference and `div = 8`. It should lock at 200 MHz |
+
+### RTL
+
+```bash
+make
+```
+
+<img width="656" height="238" alt="11_rtl_simulation" src="Week-6-images/11_rtl_simulation.png" />
+
+### Gate Level
+
+```bash
+make SIM=GL
+```
+
+<img width="1153" height="791" alt="12_gls_synthesized" src="Week-6-images/12_gls_synthesized.png" />
+
+This run uses the synthesized netlist. The top part of the screenshot follows the controller after it locks. The trim moves between 4 and 5 bits, and the output stays at about 400 edges every 2 µs, which is 200 MHz.
+
+### Gate Level, After Routing
+
+This is the same test on `6_final.v`, the netlist that matches the final GDS.
+
+<img width="662" height="236" alt="13_gls_routed" src="Week-6-images/13_gls_routed.png" />
+
+### Results
+
+| Check | RTL | Synthesized netlist | Routed netlist |
+|---|---|---|---|
+| A: no trim | 214 | 271 | 271 |
+| B: 13 trim bits on | 189 | 131 | 131 |
+| C: locked, target 200 | **200** | **200** | **199** |
+
+The 199 isn't a problem. The controller keeps moving the trim up and down by a step around the target, so the count can land one edge either side of 200.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 5 — Waveform Validation</b></summary>
+
+<br>
+
+RTL:
+
+<img width="1120" height="495" alt="14_waveform_rtl" src="Week-6-images/14_waveform_rtl.png" />
+
+Gate level (synthesized netlist):
+
+<img width="1002" height="512" alt="15_waveform_gls" src="Week-6-images/15_waveform_gls.png" />
+
+### Key Signals
+
+| Signal | What it shows |
+|---|---|
+| `resetb` | Low until 100 ns, then released. It goes low again before each new check so the ring always starts clean |
+| `ext_trim` | 0 in check A, then `1FFF` (13 bits on) in check B |
+| `dco` | 1 for A and B. It drops to 0 at about 2.35 µs, and from there the controller takes over |
+| `cnt` | Counts the output edges. In the gate-level waveform it climbs more slowly in check B, because the ring has slowed down |
+| `clockp` | The two output clocks. They stop during each reset and start again after it |
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 6 — RTL vs GLS Validation</b></summary>
+
+<br>
+
+| What I compared | RTL | Gate level | Match? |
+|---|---|---|---|
+| Locked frequency | 200 MHz | 200 MHz | Yes |
+| More trim makes it slower | Yes | Yes | Yes |
+| Order of speeds | A > C > B | A > C > B | Yes |
+| Exact speed in A and B | 214 / 189 | 271 / 131 | No, and that is expected |
+
+The speeds in A and B are different because the two rings are modelled differently. In the RTL, the ring is just a formula (`1.168 ns + 0.012 ns` for each trim bit). At gate level it is made of real cells, and I gave each gate a fixed delay of 0.05 ns.
+
+Check C is the one that matters. The controller doesn't care how fast the ring starts out. It keeps changing the trim until the output is right, and it ends up at 200 MHz both times.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 7 — Debugging and Insights</b></summary>
+
+<br>
+
+### The Main Problem: Part of the Ring Was Deleted
+
+In my first run, simulation of the synthesized netlist worked, but the routed netlist `6_final.v` gave `clockp = xx`. The PLL never started.
+
+**What I saw.** Counting cells at each stage showed the ring getting smaller. `eliminate_dead_logic` removed 171 cells, and `remove_buffers` removed 16 more.
+
+**Why it happened.** Every point in the ring is driven by two tri-state cells. Only one is on at a time, and the trim bit picks which one. When OpenROAD looks for unused logic, it asks for the drivers of each wire, but it only gets the first one back. The second cell looks like it drives nothing, so it is deleted. The reset cell and the trim logic go with it. Without the reset cell the ring can't get a clean start, so everything stays at `x`.
+
+**The fix.** OpenROAD leaves a cell alone if it is marked "do not touch", so the ring cells have to be marked before the cleanup runs. ORFS lets you add your own script at each step:
+
+```make
+export PRE_SYNTH_TCL = $(DESIGN_HOME)/$(PLATFORM)/digital_pll/ring_protect.tcl
+export PRE_PDN_TCL   = $(DESIGN_HOME)/$(PLATFORM)/digital_pll/ring_unprotect.tcl
+export POST_PDN_TCL  = $(DESIGN_HOME)/$(PLATFORM)/digital_pll/ring_protect.tcl
+```
+
+```tcl
+# ring_protect.tcl
+foreach inst [[ord::get_db_block] getInsts] {
+  if { [string match "ringosc/*" [$inst getName]] } {
+    $inst setDoNotTouch 1
+  }
+}
+```
+
+The protection has to come off for a moment at the power grid step, because protected cells are also skipped when power is connected. `ring_unprotect.tcl` sets it back to 0.
+
+**Result.**
+
+| | First run | After the fix |
+|---|---|---|
+| Unused cells removed | 171 | 0 |
+| Ring cells left | 12 of 97 | 97 of 97 |
+| Routed simulation, A / B / C | 0 / 0 / 0, `clockp = xx` | 271 / 131 / 199 |
+| Die size | 250 × 250 µm | 100 × 100 µm |
+| Utilization | 6 % | 46 % |
+| Clock tree | None | 23 flip-flops on `ring_clk` |
+
+I changed the die size and the constraints in the same rerun, but the ring protection is what brought the PLL back.
+
+This is the layout from the first run. Most of it is empty, and the ring inside it was broken:
+
+<img width="1141" height="910" alt="16_first_run_gds" src="Week-6-images/16_first_run_gds.png" />
+
+### The Ring Stopped at 14 or More Trim Bits
+
+When I stepped through the trim values at gate level, 0 to 13 worked and 14 onwards gave no clock.
+
+The ring was fine. The problem was the order of signals in my sweep. Trim bit 12 (the 13th bit) controls a cell on the same wire as the reset cell. If that bit is still on during reset, both cells drive the wire at once with opposite values, which gives `x`, and the `x` keeps going around the ring.
+
+At step 14, the old value from step 13 was still there when reset started, and that is the first value with bit 12 on. That is why 13 worked and 14 didn't.
+
+Setting `ext_trim` to 0 before each reset fixes it. The ring then runs at every setting, from 271 MHz with no trim down to 98 MHz with all 26 bits on. The controller never has this problem, because its own reset sets the trim to 0.
+
+### Other Issues
+
+| Problem | Cause | What I did |
+|---|---|---|
+| Repo cloned into the wrong folder | Linux is case-sensitive: `~/vlsi` is not `~/VLSI` | Moved it |
+| Yosys stopped with 4 "multiple drivers" problems | The tri-state pairs in the ring, which are there on purpose | Relaxed that check and kept a copy of the original script |
+| `remove_from_collection` not recognised in the SDC file | OpenROAD doesn't have that command | Used `all_inputs -no_clocks` |
+| GUI printed garbage when opening an `.odb` file | It was being read as a script | Opened it with `read_db` |
+| RTL simulation couldn't find the Sky130 cells | The cell models weren't on the command line | Added `primitives.v` and `sky130_fd_sc_hd.v` |
+| PLL wouldn't lock with a 100 MHz reference | 100 MHz × 8 = 800 MHz, which the ring can't reach | Used a 25 MHz reference, so the target is 200 MHz |
+| Gate-level simulation never finished | `UNIT_DELAY` only affects flip-flops, so the ring had zero delay and looped forever at one instant | Added a 0.05 ns delay to the ring cells in a local copy of the models |
+| Check C got stuck at 490 MHz | The controller flip-flops had zero delay and were racing each other | Set `UNIT_DELAY=#0.1` |
+| Check B was faster than check A | Changing the trim while the ring was running sent more than one edge around the loop | Reset the ring before changing the trim |
+
+### What I Learned
+
+- A clean flow doesn't mean a working chip. My first run had 0 violations and a finished GDS, and the PLL inside it was broken. Only gate-level simulation showed it.
+- Count the cells after every stage. That is what led to the missing ring cells.
+- Tools assume normal digital logic. Anything unusual, like a loop or two drivers on one wire, has to be protected by hand.
+- Check what a delay setting really covers. `UNIT_DELAY` sounds like it applies to everything, but it doesn't.
+- Before blaming the netlist, check that the testbench is asking for something the design can do.
+- Always run simulations with a time limit.
+
+</details>
+
+---
+
+### Week-6 Completion Checklist
+
+| Criterion | Status |
+|---|---|
+| Block selected and analysed | ✅ |
+| RTL-to-GDS flow completed | ✅ |
+| Gate-level netlist generated | ✅ |
+| GLS run, and it matches the RTL lock frequency | ✅ |
+| Waveforms checked | ✅ |
+| Cause of the routed netlist failure found | ✅ |
+| Final GDS regenerated with the fix | ✅ |
+| GLS passes on the final routed netlist | ✅ |
 
 </details>
 
