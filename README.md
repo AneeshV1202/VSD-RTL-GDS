@@ -2485,22 +2485,86 @@ The standalone tests are also mainly a check of the management core. In the `mem
  
 <br>
  
-There were no pass/fail mismatches to chase. Most of my time went into getting the gate-level simulation to build and finish.
+RTL and GLS gave the same result for every test, so there was no mismatch to fix. Five tests fail in both, though: `timer`, `irq`, `debug`, `pll` and `sysctrl`. Since they already fail on the RTL, the gate-level netlist can't be the cause. The problems are in the test code itself.
+ 
+### Why the Five Tests Fail
+ 
+| Test | Short answer | Where the problem is |
+|---|---|---|
+| `timer` | Finishes 0.6 µs after the time limit | Testbench limit |
+| `irq` | The CPU is never told where the interrupt handler is | Startup code |
+| `debug` | Writes to an address where there is nothing | Debug UART model |
+| `pll` | Expects 1084 clock pulses, but the firmware only allows time for 12 | Firmware and testbench don't agree |
+| `sysctrl` | The delay loop is longer than the whole test | Firmware |
+ 
+#### 1. timer
+ 
+The testbench stops after 50 × 1000 clock cycles, which is 1249.99 µs. The firmware reads the timer 8 times and then sends the "check now" signal. That signal comes at 1250.59 µs, just 24 clock cycles too late.
+ 
+The timer itself works. It counts down from `0xDCBA9876`, and the last value read is `0xDCBA0D07`, which is what the test wants to see (anything smaller than the start value).
+ 
+**Fix:** in `timer_tb.v`, change `repeat (50)` to `repeat (60)`. With that one change the RTL test passes.
+ 
+#### 2. irq
+ 
+When an interrupt arrives, the CPU jumps to the address stored in a register called `mtvec`. The startup file sets it like this:
+ 
+```asm
+csrw mtvec, t0
+```
+ 
+But `t0` was cleared to 0 a few lines earlier, so `mtvec` ends up as 0. The timer interrupt does fire, at about 757 µs. The CPU then jumps to address `0x00000000`, finds no valid instruction there and gets stuck. That is why `status` reaches 5 in the waveform and `checkbits` never moves.
+ 
+**Fix:** in `start_caravel_vexriscv.s`, point `mtvec` at a real handler:
+ 
+```asm
+la   t0, trap_entry
+csrw mtvec, t0
+```
+ 
+The `trap_entry` code can be copied from `crt0_vex.S` in the same folder. It saves the registers, calls `isr` and returns. The handler also takes some time to run, so `repeat (50)` in `irq_tb.v` has to go up to 100. With both changes the RTL test passes.
+ 
+#### 3. debug
+ 
+This test writes a word to memory through the debug UART and reads it back. The address it uses becomes `0x01000090` on the bus, and nothing in this version of the SoC sits at that address. The RAM is only from `0x00000000` to `0x000005FF`.
+ 
+Nobody answers the write, so the bus waits. The CPU shares that bus, so it freezes as well. The bus only gives up after 1,000,000 cycles, but the test stops after 60,000. This matches the waveform, where `uart_rx` is busy and `uart_tx` never replies.
+ 
+**Fix:** in `wb_rw_test.v`, change both `00400024` addresses to `00000024`, which is inside the RAM. With that change the RTL test passes at 723 µs.
+ 
+#### 4. pll
+ 
+The log shows `ucount = 12` and `ccount = 12` in Test 2, but the testbench wants 1084 for both.
+ 
+In the firmware, Test 1 and Test 2 do exactly the same thing: turn the clock output on, then turn it off in the very next line. Test 1 expects 12 pulses and gets 12. Test 2 has the same short window and the PLL is still bypassed, so it gets 12 again. It could only reach 1084 if the firmware waited much longer in between.
+ 
+So this failure doesn't show that the PLL is broken. The test stops before the PLL is really used.
+ 
+**Fix:** either add the missing delay to `pll.c` or correct the expected count in `pll_tb.v`.
+ 
+#### 5. sysctrl
+ 
+The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)`, and the waveform shows it taking about 0.83 ms. The next one is `delay_loops(12000)`, six times longer, so it needs around 5 ms. The test runs out of time in the middle of it, which is why `checkbits` stays at `A042`.
+ 
+**Fix:** a longer time limit isn't enough here. The testbench expects about 1079 clock pulses, and a 5 ms window would give roughly 250,000. The delay has to be made much shorter to match the expected count.
+ 
+### How Sure Is This?
+ 
+| Test | How it was checked |
+|---|---|
+| `timer`, `irq`, `debug` | Failure reproduced on the RTL at the same end time, then the fix was applied and the test passed |
+| `pll`, `sysctrl` | Worked out from the test code, the log and the waveform. The fixes haven't been run yet |
+ 
+### Setup Problems Along the Way
  
 | Problem | What I found | What I did |
 |---|---|---|
-| The first "GLS" run was really RTL | The `gpio_mgmt` log said `(RTL) Passed`, because the Makefile defaults to `SIM ?= RTL` | Ran it with `make SIM=GL` |
-| Missing files | `includes.gl.standalone` listed `gl/mgmt_core.v` and `gl/DFFRAM.v`, which aren't in the repo | Changed the include file to use the files that are there: `mgmt_core_wrapper.v`, `RAM128.v` and `RAM256.v` |
+| The first "GLS" run was really RTL | The Makefile defaults to `SIM ?= RTL` | Ran it with `make SIM=GL` |
+| Missing files | `includes.gl.standalone` listed `gl/mgmt_core.v` and `gl/DFFRAM.v`, which aren't in the repo | Used the files that are there: `mgmt_core_wrapper.v`, `RAM128.v` and `RAM256.v` |
 | My netlist wasn't in the Caravel folder | `6_final.v` was only in the ORFS results | Copied it into `caravel/verilog/gl/` |
-| Wrong PDK path | `PDK_ROOT` pointed to another user's folder (`/home/vsduser/.ciel`) | Changed it to `/home/mars/pdk` |
-| `cpos/cneg` errors in every run | They come from analog reference pins on the I/O pads that aren't used here | Turned the messages off with `-DS8IOM0S8_TOP_VREFCAPV2_DIS_ERR_MSGS` |
-| Caravel GLS took hours | `gdb` backtraces showed `vvp` was still moving, so it was slow and not stuck. An old `vvp` process had also been running for over 6 hours | Killed the old process and ran one simulation at a time |
- 
-I also looked for a faster way to run the Caravel tests. Verilator didn't work because it doesn't support the `tranif1` switches in the pad models. Flattening the design in Yosys failed too, because `ring_osc2x13.v` uses a `real` variable.
- 
-### Still Open
- 
-`timer`, `irq`, `debug`, `sysctrl` and `pll` still fail. They failed the same way on the RTL in Week-3, so the gate-level netlist didn't cause it. I haven't found the root cause yet.
+| Wrong PDK path | `PDK_ROOT` pointed to another user's folder | Changed it to `/home/mars/pdk` |
+| `cpos/cneg` errors in every run | They come from analog pins on the I/O pads that aren't used here | Turned them off with `-DS8IOM0S8_TOP_VREFCAPV2_DIS_ERR_MSGS` |
+| Caravel GLS took hours | `vvp` was slow but not stuck, and an old `vvp` process was still running | Killed the old one and ran one simulation at a time |
  
 </details>
  
@@ -2515,7 +2579,7 @@ I also looked for a faster way to run the Caravel tests. Verilator didn't work b
 | All Caravel tests run in GLS | ✅ 12/12 |
 | GLS results match RTL | ✅ 19/19 |
 | GTKWave waveforms captured | ✅ |
-| Cause of the 5 shared failures found | ⬜ Still open |
+| Cause of the 5 shared failures found | ✅ |
  
 </details>
  
