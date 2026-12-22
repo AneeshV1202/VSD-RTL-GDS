@@ -2567,7 +2567,7 @@ set_false_path -to [get_ports clockp*]
 
 ### 1. Synthesis
 
-<img width="655" height="499" alt="01_synthesis_log" src="Week-6-images/01_synthesis_log.png" />
+<img width="655" height="499" alt="01_synthesis_log" src="https://github.com/user-attachments/assets/a8af0c63-8d6a-4aba-bd9e-723f60de2b34" />
 
 | Module | Cells | Area (µm²) |
 |---|---|---|
@@ -2584,9 +2584,9 @@ The line to look for in this log is `Removed 0 unused instances`. In my first ru
 
 ### 2. Floorplan
 
-<img width="657" height="498" alt="02_floorplan_log" src="Week-6-images/02_floorplan_log.png" />
+<img width="657" height="498" alt="02_floorplan_log" src="https://github.com/user-attachments/assets/3ab5988f-72ce-4d1c-a776-e27eeb3a3dee" />
 
-<img width="755" height="510" alt="03_floorplan_layers" src="Week-6-images/03_floorplan_layers.png" />
+<img width="755" height="510" alt="03_floorplan_layers" src="https://github.com/user-attachments/assets/7fd5a4da-d3d7-4135-8aa6-322b01962f79" />
 
 | Item | Value |
 |---|---|
@@ -2601,7 +2601,7 @@ The line to look for in this log is `Removed 0 unused instances`. In my first ru
 
 ### 3. Placement
 
-<img width="659" height="504" alt="04_placement_log" src="Week-6-images/04_placement_log.png" />
+<img width="659" height="504" alt="04_placement_log" src="https://github.com/user-attachments/assets/c8dd46cd-6093-4a69-a40c-72668cd4e12b" />
 
 | Item | Value |
 |---|---|
@@ -2615,7 +2615,7 @@ The line to look for in this log is `Removed 0 unused instances`. In my first ru
 
 ### 4. Clock Tree Synthesis
 
-<img width="658" height="496" alt="05_cts_log" src="Week-6-images/05_cts_log.png" />
+<img width="658" height="496" alt="05_cts_log" src="https://github.com/user-attachments/assets/9e92318b-f456-4780-b08f-dff734ee5c33" />
 
 All 23 flip-flops run on the ring's own output, so that is where the clock tree was built.
 
@@ -2632,7 +2632,7 @@ All 23 flip-flops run on the ring's own output, so that is where the clock tree 
 
 ### 5. Routing
 
-<img width="660" height="459" alt="06_timing_routing" src="Week-6-images/06_timing_routing.png" />
+<img width="660" height="459" alt="06_timing_routing" src="https://github.com/user-attachments/assets/6f76012c-0bb3-43e5-bbcf-7200f2e71fa5" />
 
 | Layer | Wire length |
 |---|---|
@@ -2649,11 +2649,11 @@ The router started with 107 violations and cleared them in four passes: 107 → 
 
 ### 6. Final GDS
 
-<img width="657" height="701" alt="07_finish_runtime" src="Week-6-images/07_finish_runtime.png" />
+<img width="657" height="701" alt="07_finish_runtime" src="https://github.com/user-attachments/assets/1ee62ec9-3977-4d93-be35-9216aeafb451" />
 
-<img width="959" height="845" alt="08_gds_klayout" src="Week-6-images/08_gds_klayout.png" />
+<img width="959" height="845" alt="08_gds_klayout" src="https://github.com/user-attachments/assets/87d8e865-35c5-48ae-837d-0809e6432933" />
 
-<img width="958" height="845" alt="09_gds_klayout_closeup" src="Week-6-images/09_gds_klayout_closeup.png" />
+<img width="958" height="845" alt="09_gds_klayout_closeup" src="https://github.com/user-attachments/assets/2969a8d6-53f1-4b2f-b851-32817b0e8473" />
 
 KLayout found a matching layout for every cell and no orphan cells. The whole flow took 67 s, and more than half of that was routing.
 
@@ -2679,7 +2679,7 @@ Everything is in `flow/results/sky130hd/digital_pll/base/`, except the timing re
 
 ### Placed, Routed and Filled Layout
 
-<img width="1055" height="956" alt="10_routed_filled_gui" src="Week-6-images/10_routed_filled_gui.png" />
+<img width="1055" height="956" alt="10_routed_filled_gui" src="https://github.com/user-attachments/assets/359bd99c-4530-4619-87a0-55560cd9efc9" />
 
 The coloured squares are a heat map that the OpenROAD GUI draws on top of the layout. They are not part of the design.
 
@@ -2730,7 +2730,7 @@ The testbench runs three checks and counts the output clock edges in 1000 ns, so
 make
 ```
 
-<img width="656" height="238" alt="11_rtl_simulation" src="Week-6-images/11_rtl_simulation.png" />
+<img width="656" height="238" alt="11_rtl_simulation" src="https://github.com/user-attachments/assets/4d160e09-828f-4b7a-8c76-69d704916317" />
 
 ### Gate Level
 
@@ -2738,7 +2738,7 @@ make
 make SIM=GL
 ```
 
-<img width="1153" height="791" alt="12_gls_synthesized" src="Week-6-images/12_gls_synthesized.png" />
+<img width="1153" height="791" alt="12_gls_synthesized" src="https://github.com/user-attachments/assets/acfc3141-9900-46c2-bcd0-11488b4fd038" />
 
 This run uses the synthesized netlist. The top part of the screenshot follows the controller after it locks. The trim moves between 4 and 5 bits, and the output stays at about 400 edges every 2 µs, which is 200 MHz.
 
@@ -2746,7 +2746,7 @@ This run uses the synthesized netlist. The top part of the screenshot follows th
 
 This is the same test on `6_final.v`, the netlist that matches the final GDS.
 
-<img width="662" height="236" alt="13_gls_routed" src="Week-6-images/13_gls_routed.png" />
+<img width="662" height="236" alt="13_gls_routed" src="https://github.com/user-attachments/assets/1e2c0058-43fc-41a4-8034-89bdae0127e5" />
 
 ### Results
 
@@ -2769,11 +2769,11 @@ The 199 isn't a problem. The controller keeps moving the trim up and down by a s
 
 RTL:
 
-<img width="1120" height="495" alt="14_waveform_rtl" src="Week-6-images/14_waveform_rtl.png" />
+<img width="1120" height="495" alt="14_waveform_rtl" src="https://github.com/user-attachments/assets/5204b7ca-bb26-45bf-8f3e-09e7ca6aeb5b" />
 
 Gate level (synthesized netlist):
 
-<img width="1002" height="512" alt="15_waveform_gls" src="Week-6-images/15_waveform_gls.png" />
+<img width="1002" height="512" alt="15_waveform_gls" src="https://github.com/user-attachments/assets/d6c51234-f505-4f6e-bdc1-62bc465d5eb5" />
 
 ### Key Signals
 
@@ -2856,7 +2856,7 @@ I changed the die size and the constraints in the same rerun, but the ring prote
 
 This is the layout from the first run. Most of it is empty, and the ring inside it was broken:
 
-<img width="1141" height="910" alt="16_first_run_gds" src="Week-6-images/16_first_run_gds.png" />
+<img width="1141" height="910" alt="16_first_run_gds" src="https://github.com/user-attachments/assets/15d2dbdb-4683-4602-96cc-e59d644f7a29" />
 
 ### The Ring Stopped at 14 or More Trim Bits
 
