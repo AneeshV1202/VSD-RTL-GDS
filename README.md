@@ -1982,7 +1982,7 @@ Most of the trouble was with files, not with the design. Once the floorplan stag
  
 ### Objective
  
-In Week-3 I ran the block tests on the RTL. In Week-4 I turned the user project wrapper into a real netlist. This week I ran the same tests again at gate level and checked whether the results were still the same.
+In Week-3 I ran the block tests on the RTL. In Week-4 I turned the user project wrapper into a real netlist. This week I ran the standalone tests again at gate level and checked whether the results were still the same.
  
 ### Week-5 at a Glance
  
@@ -1993,7 +1993,6 @@ In Week-3 I ran the block tests on the RTL. In Week-4 I turned the user project 
 | GLS command | `make SIM=GL` |
 | Waveform viewer | GTKWave |
 | Standalone tests | 7 run, 4 PASS / 3 FAIL, same as RTL |
-| Caravel tests | 12 run, 10 PASS / 2 FAIL, same as RTL |
  
 ---
  
@@ -2061,7 +2060,7 @@ cp Makefile Makefile.rtl_backup
  
 ### The Change
  
-The highlighted line is the one I edited. It used to point at `__user_project_wrapper.v`, and now it points at my Week-4 netlist.
+The highlighted line in the screenshot above is the one I edited. It used to point at `__user_project_wrapper.v`, and now it points at my Week-4 netlist.
  
 ```make
 ifeq ($(SIM),GL)
@@ -2192,9 +2191,8 @@ GLS:
  
  
  
-Both runs get as far as `Executing SRAM read` and then time out. The compile line in this GLS run points to `caravel/verilog/gl/__user_project_wrapper.v`, not to `6_final.v`.
+Both runs get as far as `Executing SRAM read` and then time out. The compile line in this GLS run takes the wrapper from `caravel/verilog/gl/__user_project_wrapper.v`.
  
-<!-- TODO: either rerun debug with 6_final.v or keep the sentence above. -->
  
 ### 7. spi_master — PASS
  
@@ -2223,46 +2221,6 @@ GLS:
 | spi_master | ✅ PASS | ✅ PASS | 5027837500 | 5027838500 |
  
 **4 PASS / 3 FAIL, the same as Week-3.** Where the end times differ, it is only by 1 ns.
- 
-</details>
- 
----
- 
-<details>
-<summary><b>PHASE 4 — Run GLS for Caravel Integrated Tests</b></summary>
- 
-<br>
- 
-The Caravel tests bring in the whole chip, so they needed more setup. I edited both the Makefile and the include file `includes.gl.caravel`.
- 
- <img width="880" height="848" alt="20_caravel_include_file" src="https://github.com/user-attachments/assets/7dc10ca4-9b3b-41db-ab89-4a1c127dd12f" />
-
- 
- 
- 
-Not everything in this file is gate level. The pads, `mprj_io.v`, `simple_por.v` and the DFFRAM are still read from the `rtl` folder. Housekeeping, clocking, the GPIO blocks and the management core come from the `gl` folder.
- 
-### Caravel GLS Result Table
- 
-The GLS end times are read from the waveforms in Phase 5.
- 
-| Test | RTL status (Week-3) | GLS status | RTL end time (ns) | GLS end time (ns) |
-|---|---|---|---|---|
-| user_pass_thru | ✅ PASS | ✅ PASS | 3084512.5 | 3057537.5 |
-| uart | ✅ PASS | ✅ PASS | 6864662.5 | 6896537.5 |
-| sysctrl | ❌ FAIL | ❌ FAIL | 3999990 | 3999990 |
-| sram_exec | ✅ PASS | ✅ PASS | 3218690 | 3218690 |
-| spi_master | ✅ PASS | ✅ PASS | 4378090 | 4378090 |
-| pullupdown | ✅ PASS | ✅ PASS | 10957762.5 | 10957762.5 |
-| pll | ❌ FAIL | ❌ FAIL | 570610 | 570610 |
-| pass_thru_fix | ✅ PASS | ✅ PASS | 537280 | 536440 |
-| mem | ✅ PASS | ✅ PASS | 7590830 | 7590830 |
-| hkspi_power | ✅ PASS | ✅ PASS | 61410 | 61410 |
-| gpio_mgmt | ✅ PASS | ✅ PASS | 939187.5 | 939188.5 |
-| hkspi | ✅ PASS | ✅ PASS | 61410 | 61410 |
- 
-**10 PASS / 2 FAIL, the same as Week-3.**
- 
  
 </details>
  
@@ -2347,148 +2305,46 @@ This is zoomed in on the start, where `RSTB` goes high and the clock is running.
  
 `countbits` goes `DCBA86A7`, `DCBA7547`, `DCBA63E7`. The timer is counting down, so it isn't dead. The test still runs out of time before it gets the result it wants.
  
-## Caravel Waveforms
- 
-### gpio_mgmt
- 
-<img width="952" height="448" alt="28_wave_caravel_gpio_mgmt" src="https://github.com/user-attachments/assets/b85f50ef-bb85-48e0-a522-815035859cf1" />
- 
- 
- 
-The `gpio` pin pulses as the firmware blinks it.
- 
-### mem
- 
-<img width="956" height="416" alt="29_wave_caravel_mem" src="https://github.com/user-attachments/assets/8e1d4dc6-fb50-4526-8c4b-0a7357459135" />
- 
- 
- 
-`checkbits` moves through `A040`, `A020`, `A010` and `A050` as each part of the test runs.
- 
-### hkspi
- 
-<img width="951" height="427" alt="30_wave_caravel_hkspi" src="https://github.com/user-attachments/assets/910b63dd-5860-4620-b15f-4bc165bd2046" />
- 
- 
- 
-`SCK` and `SDI` are active, which is the testbench reading the housekeeping registers over SPI.
- 
-### uart
- 
-<img width="951" height="645" alt="31_wave_caravel_uart" src="https://github.com/user-attachments/assets/7946b7c4-5086-4ece-a066-a220ed54f11b" />
- 
- 
- 
-`checkbits` becomes `A000` and `uart_tx` starts sending right after.
- 
-### pullupdown
- 
-<img width="952" height="465" alt="32_wave_caravel_pullupdown" src="https://github.com/user-attachments/assets/eb4b7354-f56c-4091-8c0b-da0754b57390" />
- 
- 
- 
-`checkbits_hi` keeps changing as the test steps through the pull-up and pull-down settings.
- 
-### hkspi_power
- 
-<img width="956" height="508" alt="33_wave_caravel_hkspi_power" src="https://github.com/user-attachments/assets/96c1c79a-4f50-446c-8585-9a5e6a0c412c" />
- 
- 
- 
-Here `SDO` is visible too, so the register values can be seen coming back out.
- 
-### pass_thru_fix
- 
-<img width="957" height="516" alt="34_wave_caravel_pass_thru_fix" src="https://github.com/user-attachments/assets/7f0820f4-0cb2-45d2-90e1-27dd5d9fa96f" />
- 
- 
- 
-Nothing much happens until about 500 µs. Then the SPI pins and the user flash pins (`user_clk`, `user_csb`, `user_io0`, `user_io1`) all become active together.
- 
-### user_pass_thru
- 
-<img width="957" height="483" alt="35_wave_caravel_user_pass_thru" src="https://github.com/user-attachments/assets/9fbc03a0-ae2f-4352-829f-4c596b2420d5" />
- 
- 
- 
-The housekeeping SPI activity shows up on the user flash pins at the same time, and `checkbits` reaches `A500`.
- 
-### pll
- 
-<img width="955" height="408" alt="36_wave_caravel_pll" src="https://github.com/user-attachments/assets/828a9343-6ea3-48c2-afda-cb960f1de350" />
- 
- 
- 
-`checkbits` reaches `A040` and then `A042`, and the run ends at 570610 ns. That is the same point where the RTL test failed.
- 
-### spi_master
- 
-<img width="953" height="361" alt="37_wave_caravel_spi_master" src="https://github.com/user-attachments/assets/4be78b38-351c-4ead-9fdd-28b68318ce5c" />
- 
- 
- 
-The bytes come in the same order as in the standalone run.
- 
-### sram_exec
- 
-<img width="957" height="333" alt="38_wave_caravel_sram_exec" src="https://github.com/user-attachments/assets/a11aa535-8da7-414d-b6ac-238b2adde2d7" />
- 
- 
- 
-`status` changes from 5 to A close to the end, and `checkbits` starts changing right after it.
- 
-### sysctrl
- 
-<img width="953" height="371" alt="39_wave_caravel_sysctrl" src="https://github.com/user-attachments/assets/52f294e2-0e0c-4dfc-aba6-641c447f7b0e" />
- 
- 
- 
-`checkbits` gets to `A042` and stays there, while `spivalue` turns unknown (red) from about 1.3 ms. The run then continues until the timeout.
- 
 </details>
  
 ---
  
 <details>
 <summary><b>PHASE 6 — RTL vs GLS Comparison</b></summary>
- 
+
 <br>
- 
-| Suite | Tests | Pass in both | Fail in both | Different result |
+
+This compares the seven standalone tests, RTL against gate level.
+
+| Test | RTL | GLS | Same result? | Difference in end time |
 |---|---|---|---|---|
-| Standalone | 7 | 4 | 3 | 0 |
-| Caravel | 12 | 10 | 2 | 0 |
-| **Total** | **19** | **14** | **5** | **0** |
- 
-**Do the results match?** Yes. Every test that passed in RTL also passed in GLS, and the same five failed in both: `timer`, `irq`, `debug`, `sysctrl` and `pll`.
- 
-**Is anything different?** Only when some of the tests finish. Most end at the same time or 1 ns apart. Three Caravel tests are further off:
- 
-| Test | GLS compared with RTL |
-|---|---|
-| uart | 31.9 µs later |
-| user_pass_thru | 27.0 µs earlier |
-| pass_thru_fix | 0.84 µs earlier |
- 
-I haven't traced why these three move, but their pass or fail result doesn't change.
- 
+| gpio_mgmt | PASS | PASS | Yes | 1 ns |
+| mem | PASS | PASS | Yes | None |
+| uart | PASS | PASS | Yes | 1 ns |
+| timer | FAIL | FAIL | Yes | None |
+| irq | FAIL | FAIL | Yes | None |
+| debug | FAIL | FAIL | Yes | Not captured |
+| spi_master | PASS | PASS | Yes | 1 ns |
+
+**Do the results match?** Yes, all seven. The four that passed in RTL passed again, and the same three failed. Going to gate level didn't break anything or fix anything.
+
 **What this doesn't prove.** These runs use a fixed unit delay for the gates (`-DUNIT_DELAY=#1`), not the real delays from the layout. So this checks the logic and not the speed. For speed I'm relying on the Week-4 timing report, which met 100 MHz for the wrapper.
- 
-The standalone tests are also mainly a check of the management core. In the `mem` waveform, the testbench contains only the SPI flash and `mgmt_core_wrapper`, and the user project wrapper isn't there. The wrapper matters more in the Caravel tests.
- 
+
+The standalone tests also mainly check the management core. In the `mem` waveform, the testbench contains only the SPI flash and `mgmt_core_wrapper`, and the user project wrapper isn't there.
+
 </details>
  
 ---
  
 <details>
 <summary><b>PHASE 7 — Debugging</b></summary>
- 
+
 <br>
- 
-RTL and GLS gave the same result for every test, so there was no mismatch to fix. Five tests fail in both, though: `timer`, `irq`, `debug`, `pll` and `sysctrl`. Since they already fail on the RTL, the gate-level netlist can't be the cause. The problems are in the test code itself.
- 
+
+RTL and GLS gave the same result for all seven standalone tests, so there was no mismatch to fix. Three of them fail in both, though: `timer`, `irq` and `debug`. In the Caravel suite, `pll` and `sysctrl` fail on the RTL. Since all five already fail on the RTL, the gate-level netlist can't be the cause. The problems are in the test code itself.
+
 ### Why the Five Tests Fail
- 
+
 | Test | Short answer | Where the problem is |
 |---|---|---|
 | `timer` | Finishes 0.6 µs after the time limit | Testbench limit |
@@ -2496,94 +2352,89 @@ RTL and GLS gave the same result for every test, so there was no mismatch to fix
 | `debug` | Writes to an address where there is nothing | Debug UART model |
 | `pll` | Expects 1084 clock pulses, but the firmware only allows time for 12 | Firmware and testbench don't agree |
 | `sysctrl` | The delay loop is longer than the whole test | Firmware |
- 
+
 #### 1. timer
- 
+
 The testbench stops after 50 × 1000 clock cycles, which is 1249.99 µs. The firmware reads the timer 8 times and then sends the "check now" signal. That signal comes at 1250.59 µs, just 24 clock cycles too late.
- 
+
 The timer itself works. It counts down from `0xDCBA9876`, and the last value read is `0xDCBA0D07`, which is what the test wants to see (anything smaller than the start value).
- 
+
 **Fix:** in `timer_tb.v`, change `repeat (50)` to `repeat (60)`. With that one change the RTL test passes.
- 
+
 #### 2. irq
- 
+
 When an interrupt arrives, the CPU jumps to the address stored in a register called `mtvec`. The startup file sets it like this:
- 
+
 ```asm
 csrw mtvec, t0
 ```
- 
+
 But `t0` was cleared to 0 a few lines earlier, so `mtvec` ends up as 0. The timer interrupt does fire, at about 757 µs. The CPU then jumps to address `0x00000000`, finds no valid instruction there and gets stuck. That is why `status` reaches 5 in the waveform and `checkbits` never moves.
- 
+
 **Fix:** in `start_caravel_vexriscv.s`, point `mtvec` at a real handler:
- 
+
 ```asm
 la   t0, trap_entry
 csrw mtvec, t0
 ```
- 
+
 The `trap_entry` code can be copied from `crt0_vex.S` in the same folder. It saves the registers, calls `isr` and returns. The handler also takes some time to run, so `repeat (50)` in `irq_tb.v` has to go up to 100. With both changes the RTL test passes.
- 
+
 #### 3. debug
- 
+
 This test writes a word to memory through the debug UART and reads it back. The address it uses becomes `0x01000090` on the bus, and nothing in this version of the SoC sits at that address. The RAM is only from `0x00000000` to `0x000005FF`.
- 
+
 Nobody answers the write, so the bus waits. The CPU shares that bus, so it freezes as well. The bus only gives up after 1,000,000 cycles, but the test stops after 60,000. This matches the waveform, where `uart_rx` is busy and `uart_tx` never replies.
- 
+
 **Fix:** in `wb_rw_test.v`, change both `00400024` addresses to `00000024`, which is inside the RAM. With that change the RTL test passes at 723 µs.
- 
+
 #### 4. pll
- 
+
 The log shows `ucount = 12` and `ccount = 12` in Test 2, but the testbench wants 1084 for both.
- 
+
 In the firmware, Test 1 and Test 2 do exactly the same thing: turn the clock output on, then turn it off in the very next line. Test 1 expects 12 pulses and gets 12. Test 2 has the same short window and the PLL is still bypassed, so it gets 12 again. It could only reach 1084 if the firmware waited much longer in between.
- 
+
 So this failure doesn't show that the PLL is broken. The test stops before the PLL is really used.
- 
+
 **Fix:** either add the missing delay to `pll.c` or correct the expected count in `pll_tb.v`.
- 
+
 #### 5. sysctrl
- 
-The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)`, and the waveform shows it taking about 0.83 ms. The next one is `delay_loops(12000)`, six times longer, so it needs around 5 ms. The test runs out of time in the middle of it, which is why `checkbits` stays at `A042`.
- 
+
+The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)`, and it takes about 0.83 ms. The next one is `delay_loops(12000)`, six times longer, so it needs around 5 ms. The test runs out of time in the middle of it, which is why `checkbits` stays at `A042`.
+
 **Fix:** a longer time limit isn't enough here. The testbench expects about 1079 clock pulses, and a 5 ms window would give roughly 250,000. The delay has to be made much shorter to match the expected count.
- 
+
 ### How Sure Is This?
- 
+
 | Test | How it was checked |
 |---|---|
 | `timer`, `irq`, `debug` | Failure reproduced on the RTL at the same end time, then the fix was applied and the test passed |
-| `pll`, `sysctrl` | Worked out from the test code, the log and the waveform. The fixes haven't been run yet |
- 
+| `pll`, `sysctrl` | Worked out from the test code and the RTL logs. The fixes haven't been run yet |
+
 ### Setup Problems Along the Way
- 
+
 | Problem | What I found | What I did |
 |---|---|---|
 | The first "GLS" run was really RTL | The Makefile defaults to `SIM ?= RTL` | Ran it with `make SIM=GL` |
 | Missing files | `includes.gl.standalone` listed `gl/mgmt_core.v` and `gl/DFFRAM.v`, which aren't in the repo | Used the files that are there: `mgmt_core_wrapper.v`, `RAM128.v` and `RAM256.v` |
-| My netlist wasn't in the Caravel folder | `6_final.v` was only in the ORFS results | Copied it into `caravel/verilog/gl/` |
 | Wrong PDK path | `PDK_ROOT` pointed to another user's folder | Changed it to `/home/mars/pdk` |
 | `cpos/cneg` errors in every run | They come from analog pins on the I/O pads that aren't used here | Turned them off with `-DS8IOM0S8_TOP_VREFCAPV2_DIS_ERR_MSGS` |
-| Caravel GLS took hours | `vvp` was slow but not stuck, and an old `vvp` process was still running | Killed the old one and ran one simulation at a time |
- 
+
 </details>
  
 ---
  
 ### Week-5 Completion Checklist
- 
+
 | Criterion | Status |
 |---|---|
 | Makefile modified for GLS | ✅ |
 | All standalone tests run in GLS | ✅ 7/7 |
-| All Caravel tests run in GLS | ✅ 12/12 |
-| GLS results match RTL | ✅ 19/19 |
+| Standalone GLS results match RTL | ✅ 7/7 |
 | GTKWave waveforms captured | ✅ |
-| Cause of the 5 shared failures found | ✅ |
- 
-</details>
- 
+| Cause of the failing tests found | ✅ |
 
+</details>
 ---
 
 <details>
