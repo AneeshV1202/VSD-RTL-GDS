@@ -2016,12 +2016,13 @@ I picked `6_final.v`. It has everything that was added during physical design, l
 ```text
 ~/VLSI/OpenROAD-flow-scripts/flow/results/sky130hd/user_project_wrapper/base/6_final.v
 ```
+ <img width="860" height="621" alt="01_netlist_files" src="https://github.com/user-attachments/assets/4d0871f1-eec2-42cb-aa01-c8acd0b00efc" />
+
  
-<!-- PASTE IMAGE 01 HERE: 01_netlist_files.png -->
  
  
- 
-<!-- PASTE IMAGE 02 HERE: 02_netlist_check.png -->
+<img width="859" height="583" alt="02_netlist_check" src="https://github.com/user-attachments/assets/229b9df6-cead-4400-a7f6-93b43164a41d" />
+
  
  
  
@@ -2054,7 +2055,7 @@ cd ~/VLSI/vsdsquadron-soc/caravel_mgmt_soc_litex/verilog/dv/tests-standalone/spi
 cp Makefile Makefile.rtl_backup
 ```
  
-<!-- PASTE IMAGE 04 HERE: 04_makefile_backup.png -->
+<img width="850" height="695" alt="03_makefile_change" src="https://github.com/user-attachments/assets/555fe1ce-d82b-4431-a7f1-dea8b8ac83ff" />
  
  
  
@@ -2070,8 +2071,6 @@ ifeq ($(SIM),GL)
 	  -o $@ /home/mars/VLSI/OpenROAD-flow-scripts/flow/results/sky130hd/user_project_wrapper/base/6_final.v $<
 ```
  
-<!-- PASTE IMAGE 03 HERE: 03_makefile_change.png -->
- 
  
  
 | Part | RTL run | GLS run |
@@ -2084,7 +2083,6 @@ ifeq ($(SIM),GL)
  
 The `SIM=GL` part matters. The Makefile defaults to RTL, so a plain `make` runs the old simulation without any warning.
  
-<!-- TODO: this screenshot shows the spi_master Makefile. Confirm which other tests got the same edit. -->
  
 </details>
  
@@ -2107,13 +2105,15 @@ The testbench prints `(RTL)` or `(GL)` in its result line, so it is easy to tell
  
 RTL:
  
-<!-- PASTE IMAGE 05 HERE: 05_gpio_mgmt_rtl.png -->
+<img width="852" height="698" alt="05_gpio_mgmt_rtl" src="https://github.com/user-attachments/assets/aa1078ea-f382-4d3d-916c-2f300bd8726d" />
+
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 06 HERE: 06_gpio_mgmt_gls.png -->
+<img width="932" height="790" alt="06_gpio_mgmt_gls" src="https://github.com/user-attachments/assets/d91ae35c-5e8f-4f61-87a9-2cd8452ce709" />
+
  
  
  
@@ -2121,13 +2121,15 @@ GLS:
  
 RTL:
  
-<!-- PASTE IMAGE 07 HERE: 07_mem_rtl.png -->
+<img width="861" height="519" alt="07_mem_rtl" src="https://github.com/user-attachments/assets/a62fbcb2-f07c-4803-a6e7-297f5bbc5432" />
+
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 08 HERE: 08_mem_gls.png -->
+<img width="576" height="377" alt="08_mem_gls" src="https://github.com/user-attachments/assets/8e26b2e7-2dc5-47d1-abbc-81e4e6dee481" />
+
  
  
  
@@ -2135,13 +2137,15 @@ GLS:
  
 RTL:
  
-<!-- PASTE IMAGE 09 HERE: 09_uart_rtl.png -->
+<img width="856" height="520" alt="09_uart_rtl" src="https://github.com/user-attachments/assets/495acd55-cfe1-47b0-8c7b-8fc8a06da629" />
+
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 10 HERE: 10_uart_gls.png -->
+<img width="928" height="393" alt="10_uart_gls" src="https://github.com/user-attachments/assets/654e533a-d980-48ec-bf96-509836106704" />
+
  
  
  
@@ -2149,33 +2153,26 @@ GLS:
  
 RTL:
  
-<!-- PASTE IMAGE 11 HERE: 11_timer_rtl.png -->
- 
- 
- 
-<!-- PASTE IMAGE 13 HERE: 13_timer_rtl_2.png -->
- 
+<img width="854" height="547" alt="11_timer_rtl" src="https://github.com/user-attachments/assets/6080cc82-c813-42ad-b07c-90eb52605af6" />
  
  
 GLS:
  
-<!-- PASTE IMAGE 12 HERE: 12_timer_gls.png -->
+
+ <img width="941" height="236" alt="12_timer_gls" src="https://github.com/user-attachments/assets/85bbcd43-b718-4137-8e06-5cacf83edf03" />
  
- 
- 
-The message says `Test GPIO`, but this is the timer test. The log shows it coming from `timer_tb.v`.
  
 ### 5. irq — FAIL (also fails in RTL)
  
 RTL:
  
-<!-- PASTE IMAGE 14 HERE: 14_irq_rtl.png -->
+<img width="870" height="343" alt="14_irq_rtl" src="https://github.com/user-attachments/assets/ac85b401-54b5-457e-8816-e1b1b5562f37" />
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 15 HERE: 15_irq_gls.png -->
+<img width="718" height="582" alt="15_irq_gls" src="https://github.com/user-attachments/assets/790a0a7b-e533-4cd4-bfae-838eb652e272" />
  
  
  
@@ -2183,13 +2180,15 @@ GLS:
  
 RTL:
  
-<!-- PASTE IMAGE 16 HERE: 16_debug_rtl.png -->
+<img width="858" height="476" alt="16_debug_rtl" src="https://github.com/user-attachments/assets/a08aee70-c32b-4cab-a8d0-cfd26df7a2e5" />
+
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 17 HERE: 17_debug_gls.png -->
+<img width="860" height="396" alt="17_debug_gls" src="https://github.com/user-attachments/assets/e1837c46-f615-4ebe-b312-4a6c96581f78" />
+
  
  
  
@@ -2201,13 +2200,13 @@ Both runs get as far as `Executing SRAM read` and then time out. The compile lin
  
 RTL:
  
-<!-- PASTE IMAGE 18 HERE: 18_spi_master_rtl.png -->
+<img width="856" height="278" alt="18_spi_master_rtl" src="https://github.com/user-attachments/assets/e0744c5f-c083-4205-aa0d-224efa06c116" />
  
  
  
 GLS:
  
-<!-- PASTE IMAGE 19 HERE: 19_spi_master_gls.png -->
+<img width="938" height="392" alt="19_spi_master_gls" src="https://github.com/user-attachments/assets/d7103ae8-9176-435c-9170-dc4a35072290" />
  
  
  
@@ -2236,7 +2235,8 @@ GLS:
  
 The Caravel tests bring in the whole chip, so they needed more setup. I edited both the Makefile and the include file `includes.gl.caravel`.
  
-<!-- PASTE IMAGE 20 HERE: 20_caravel_include_file.png -->
+ <img width="880" height="848" alt="20_caravel_include_file" src="https://github.com/user-attachments/assets/7dc10ca4-9b3b-41db-ab89-4a1c127dd12f" />
+
  
  
  
@@ -2263,7 +2263,6 @@ The GLS end times are read from the waveforms in Phase 5.
  
 **10 PASS / 2 FAIL, the same as Week-3.**
  
-<!-- TODO: add the console screenshots showing "(GL) Passed" / "(GL) Failed" for these 12 tests. The notes only had waveforms. -->
  
 </details>
  
@@ -2294,7 +2293,7 @@ gtkwave GL-<test>.vcd
  
 ### debug
  
-<!-- PASTE IMAGE 21 HERE: 21_wave_standalone_debug.png -->
+<img width="952" height="653" alt="21_wave_standalone_debug" src="https://github.com/user-attachments/assets/e23b9720-214e-4cdb-b084-af84c5555e50" />
  
  
  
@@ -2302,7 +2301,7 @@ gtkwave GL-<test>.vcd
  
 ### mem
  
-<!-- PASTE IMAGE 22 HERE: 22_wave_standalone_mem.png -->
+<img width="950" height="341" alt="22_wave_standalone_mem" src="https://github.com/user-attachments/assets/157999d8-98ed-400f-af1e-f9aeedca6389" />
  
  
  
@@ -2310,7 +2309,7 @@ This one only covers the first 41 µs, so it shows the reset and the clock start
  
 ### uart
  
-<!-- PASTE IMAGE 23 HERE: 23_wave_standalone_uart.png -->
+<img width="957" height="652" alt="23_wave_standalone_uart" src="https://github.com/user-attachments/assets/c4b8a40f-81a0-4926-9758-23f23c0cf725" />
  
  
  
@@ -2318,7 +2317,7 @@ This one only covers the first 41 µs, so it shows the reset and the clock start
  
 ### irq
  
-<!-- PASTE IMAGE 24 HERE: 24_wave_standalone_irq.png -->
+<img width="958" height="482" alt="24_wave_standalone_irq" src="https://github.com/user-attachments/assets/569c31d9-317d-4122-9b15-70ea5e42abdc" />
  
  
  
@@ -2326,7 +2325,7 @@ This one only covers the first 41 µs, so it shows the reset and the clock start
  
 ### gpio_mgmt
  
-<!-- PASTE IMAGE 25 HERE: 25_wave_standalone_gpio_mgmt.png -->
+<img width="937" height="543" alt="25_wave_standalone_gpio_mgmt" src="https://github.com/user-attachments/assets/e2401527-ee96-48ec-86f2-c1e6750bddf3" />
  
  
  
@@ -2334,7 +2333,7 @@ This is zoomed in on the start, where `RSTB` goes high and the clock is running.
  
 ### spi_master
  
-<!-- PASTE IMAGE 26 HERE: 26_wave_standalone_spi_master.png -->
+<img width="955" height="640" alt="26_wave_standalone_spi_master" src="https://github.com/user-attachments/assets/8e23fb12-52d4-4486-ad0c-c7f9f9ca8e07" />
  
  
  
@@ -2342,7 +2341,7 @@ This is zoomed in on the start, where `RSTB` goes high and the clock is running.
  
 ### timer
  
-<!-- PASTE IMAGE 27 HERE: 27_wave_standalone_timer.png -->
+<img width="955" height="421" alt="27_wave_standalone_timer" src="https://github.com/user-attachments/assets/49699ffa-7186-4eeb-ac04-41eaabb47a0c" />
  
  
  
@@ -2352,7 +2351,7 @@ This is zoomed in on the start, where `RSTB` goes high and the clock is running.
  
 ### gpio_mgmt
  
-<!-- PASTE IMAGE 28 HERE: 28_wave_caravel_gpio_mgmt.png -->
+<img width="952" height="448" alt="28_wave_caravel_gpio_mgmt" src="https://github.com/user-attachments/assets/b85f50ef-bb85-48e0-a522-815035859cf1" />
  
  
  
@@ -2360,7 +2359,7 @@ The `gpio` pin pulses as the firmware blinks it.
  
 ### mem
  
-<!-- PASTE IMAGE 29 HERE: 29_wave_caravel_mem.png -->
+<img width="956" height="416" alt="29_wave_caravel_mem" src="https://github.com/user-attachments/assets/8e1d4dc6-fb50-4526-8c4b-0a7357459135" />
  
  
  
@@ -2368,7 +2367,7 @@ The `gpio` pin pulses as the firmware blinks it.
  
 ### hkspi
  
-<!-- PASTE IMAGE 30 HERE: 30_wave_caravel_hkspi.png -->
+<img width="951" height="427" alt="30_wave_caravel_hkspi" src="https://github.com/user-attachments/assets/910b63dd-5860-4620-b15f-4bc165bd2046" />
  
  
  
@@ -2376,7 +2375,7 @@ The `gpio` pin pulses as the firmware blinks it.
  
 ### uart
  
-<!-- PASTE IMAGE 31 HERE: 31_wave_caravel_uart.png -->
+<img width="951" height="645" alt="31_wave_caravel_uart" src="https://github.com/user-attachments/assets/7946b7c4-5086-4ece-a066-a220ed54f11b" />
  
  
  
@@ -2384,7 +2383,7 @@ The `gpio` pin pulses as the firmware blinks it.
  
 ### pullupdown
  
-<!-- PASTE IMAGE 32 HERE: 32_wave_caravel_pullupdown.png -->
+<img width="952" height="465" alt="32_wave_caravel_pullupdown" src="https://github.com/user-attachments/assets/eb4b7354-f56c-4091-8c0b-da0754b57390" />
  
  
  
@@ -2392,7 +2391,7 @@ The `gpio` pin pulses as the firmware blinks it.
  
 ### hkspi_power
  
-<!-- PASTE IMAGE 33 HERE: 33_wave_caravel_hkspi_power.png -->
+<img width="956" height="508" alt="33_wave_caravel_hkspi_power" src="https://github.com/user-attachments/assets/96c1c79a-4f50-446c-8585-9a5e6a0c412c" />
  
  
  
@@ -2400,7 +2399,7 @@ Here `SDO` is visible too, so the register values can be seen coming back out.
  
 ### pass_thru_fix
  
-<!-- PASTE IMAGE 34 HERE: 34_wave_caravel_pass_thru_fix.png -->
+<img width="957" height="516" alt="34_wave_caravel_pass_thru_fix" src="https://github.com/user-attachments/assets/7f0820f4-0cb2-45d2-90e1-27dd5d9fa96f" />
  
  
  
@@ -2408,7 +2407,7 @@ Nothing much happens until about 500 µs. Then the SPI pins and the user flash p
  
 ### user_pass_thru
  
-<!-- PASTE IMAGE 35 HERE: 35_wave_caravel_user_pass_thru.png -->
+<img width="957" height="483" alt="35_wave_caravel_user_pass_thru" src="https://github.com/user-attachments/assets/9fbc03a0-ae2f-4352-829f-4c596b2420d5" />
  
  
  
@@ -2416,7 +2415,7 @@ The housekeeping SPI activity shows up on the user flash pins at the same time, 
  
 ### pll
  
-<!-- PASTE IMAGE 36 HERE: 36_wave_caravel_pll.png -->
+<img width="955" height="408" alt="36_wave_caravel_pll" src="https://github.com/user-attachments/assets/828a9343-6ea3-48c2-afda-cb960f1de350" />
  
  
  
@@ -2424,7 +2423,7 @@ The housekeeping SPI activity shows up on the user flash pins at the same time, 
  
 ### spi_master
  
-<!-- PASTE IMAGE 37 HERE: 37_wave_caravel_spi_master.png -->
+<img width="953" height="361" alt="37_wave_caravel_spi_master" src="https://github.com/user-attachments/assets/4be78b38-351c-4ead-9fdd-28b68318ce5c" />
  
  
  
@@ -2432,7 +2431,7 @@ The bytes come in the same order as in the standalone run.
  
 ### sram_exec
  
-<!-- PASTE IMAGE 38 HERE: 38_wave_caravel_sram_exec.png -->
+<img width="957" height="333" alt="38_wave_caravel_sram_exec" src="https://github.com/user-attachments/assets/a11aa535-8da7-414d-b6ac-238b2adde2d7" />
  
  
  
@@ -2440,7 +2439,7 @@ The bytes come in the same order as in the standalone run.
  
 ### sysctrl
  
-<!-- PASTE IMAGE 39 HERE: 39_wave_caravel_sysctrl.png -->
+<img width="953" height="371" alt="39_wave_caravel_sysctrl" src="https://github.com/user-attachments/assets/52f294e2-0e0c-4dfc-aba6-641c447f7b0e" />
  
  
  
