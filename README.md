@@ -2435,6 +2435,7 @@ The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)
 | Cause of the failing tests found | ✅ |
 
 </details>
+
 ---
 
 <details>
