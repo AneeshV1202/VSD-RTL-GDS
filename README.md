@@ -1178,72 +1178,10 @@ This caught me out at first: there's no exit code involved at all. The result co
 
 Each testbench has a checker block comparing DUT outputs against expected values, plus a watchdog counter running alongside. If the checks match before the watchdog runs out, you get `Monitor: Test <name> (RTL) Passed`. If the watchdog wins, you get `Monitor: Timeout, Test <name> (RTL) Failed`. Either way `$finish` gets called, so `make` reports success both times. The console log is the verdict, not the shell status.
 
-### Verification Flow (textual)
+### Verification Flow Hand-Drawn Block Diagram
 
-```text
-                           START
-                             │
-                             ▼
-                    cd spi_master/
-                             │
-                             ▼
-                         make
-                             │
-                             ▼
-              ┌─────────────────────────┐
-              │        Makefile         │
-              └─────────────────────────┘
-                             │
-        ┌────────────────────┼────────────────────┐
-        │                    │                    │
-        ▼                    ▼                    ▼
-  Compile Firmware      Generate Files       Compile RTL
-   (RISC-V GCC)         (.elf/.hex/.lst)  (Icarus Verilog)
-        │                    │                    │
-        ▼                    ▼                    ▼
-   spi_master.c        spi_master.hex      spi_master_tb.v
-        +                    +           __user_project_wrapper.v
- start_caravel_           firmware       includes.rtl.standalone
- vexriscv.s                                  RTL Sources
-        │                                        │
-        └────────────────────┬───────────────────┘
-                             │
-                             ▼
-                     spi_master.vvp
-              (Compiled Simulation Model)
-                             │
-                             ▼
-                   vvp spi_master.vvp
-                             │
-                             ▼
-                    Simulation Executes
-                             │
-            ┌────────────────┴────────────────┐
-            │                                 │
-            ▼                                 ▼
-     Generate Waveform                Print Console Log
-     RTL-spi_master.vcd              PASS / FAIL Messages
-            │                                 │
-            └────────────────┬────────────────┘
-                             │
-                             ▼
-                   Verification Result
-                             │
-          ┌──────────────────┴──────────────────┐
-          │                                     │
-          ▼                                     ▼
-     TEST PASSED                          TEST FAILED
-```
+<img width="1446" height="659" alt="image" src="https://github.com/user-attachments/assets/32205662-62d5-44ad-9910-3326a0395644" />
 
-### Hand-Drawn Block Diagram
-
-<!-- ======================= DIAGRAM PLACEHOLDER ========================= -->
-<!-- TODO: Draw this flow BY HAND (paper/tablet/PowerPoint — not AI generated).
-     Required chain: make -> compilation -> simulation -> result generation.
-     Save the image as:  Week-3/diagrams/01_spi_master_flow.png
-     Then DELETE this comment block and UNCOMMENT the line below.          -->
-<!-- ![SPI Master verification flow (hand drawn)](./Week-3/diagrams/01_spi_master_flow.png) -->
-<!-- ===================================================================== -->
 
 </details>
 
@@ -1261,6 +1199,8 @@ cd caravel_mgmt_soc_litex/verilog/dv/tests-standalone/<block>
 make clean
 make
 ```
+<img width="480" height="688" alt="image" src="https://github.com/user-attachments/assets/bfbe2866-3307-4bf1-a01f-f84ae207488e" />
+
 
 ---
 
@@ -1388,6 +1328,8 @@ https://github.com/vsdip/vsdsquadron-soc/tree/add-vsdsquadron-soc-folders/carave
 ```bash
 cd ../tests-caravel
 ```
+<img width="665" height="811" alt="image" src="https://github.com/user-attachments/assets/05f5e7d5-52fe-44d0-b8da-3434e8c39466" />
+
 
 These run the same blocks, but inside the full Caravel environment. The management SoC, housekeeping SPI and padframe are all instantiated, so the firmware has to boot through housekeeping before it even gets to the block being tested.
 
@@ -2704,7 +2646,10 @@ The testbench allows 4 ms. The first delay in the firmware is `delay_loops(2000)
 
 ### Objective
 
-This week there were no steps to follow. I had to pick one block from the VSDSquadron SoC, take it from RTL to GDS on my own, and then check at gate level that it still works. I chose `digital_pll`.
+I had to pick one block from the VSDSquadron SoC, take it from RTL to GDS on my own, and then check at gate level that it still works. I chose `digital_pll`.
+
+<img width="1426" height="643" alt="Screenshot 2026-12-25 175800" src="https://github.com/user-attachments/assets/d7a0b99d-8c27-4118-9b61-9c74c6334ce7" />
+
 
 ### Week-6 at a Glance
 
