@@ -285,7 +285,7 @@ The README shows only the main screenshots. All 20 are in [`Week-1-images`](./We
 
 ---
 
-<details open>
+<details>
 <summary><b>WEEK-2 — Toolchain Mastery and ORFS Execution (Cloud to Local)</b></summary>
 
 <br>
