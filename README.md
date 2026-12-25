@@ -257,7 +257,7 @@ The two `connected` lines are the ones that matter. They mean no part of the gri
 
 Stacks of vias join the layers. Power comes in on the wide upper straps, drops through the vias to the met1 rails, and reaches the cells from there.
 
-<img width="973" height="634" alt="19_pdn_magic" src="https://github.com/user-attachments/assets/46fc8ab4-5693-4f1c-a245-888c2785fd37" />
+<img width="963" height="632" alt="20_pdn_magic_closeup" src="https://github.com/user-attachments/assets/228b3896-f834-43fd-ac39-bcac42ffc3f4" />
 
 ### Why the PDN Must Exist Before Routing
 
