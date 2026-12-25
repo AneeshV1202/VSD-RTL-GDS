@@ -10,17 +10,276 @@
 
 <br>
 
-The foundation week. Getting familiar with the OpenLANE flow, floorplanning, timing analysis with ideal clocks, CTS with real clocks, and how the power grid fits in.
+### Objective
 
-| Phase | Topic | Status |
+Week 1 was about getting comfortable with the RTL-to-GDS flow before going deeper in the later weeks. I took `picorv32a`, a small RISC-V core, through synthesis, floorplanning, timing analysis, clock tree synthesis and power planning with OpenLANE. Everything was run in GitHub Codespaces using the `vsd-openlane` repo.
+
+### Week-1 at a Glance
+
+| Item | Detail |
+|---|---|
+| Design | `picorv32a` |
+| Platform | `sky130A`, `sky130_fd_sc_hd` cells |
+| Cells after synthesis | 15762, of which 1613 are flip-flops |
+| Floorplan | 35 % utilization, square core |
+| Timing at 10.5 ns | Setup slack went from -0.98 ns to +2.48 ns |
+| Clock buffers added by CTS | 232 |
+| Timing after CTS (12 ns) | Setup 4.50 ns, hold 0.06 ns, no violations |
+| Power grid | Every VPWR and VGND strap connected |
+
+One thing to keep in mind while reading the numbers: Phase 3 uses a 10.5 ns clock and the other phases use 12 ns, so their slack values can't be compared directly.
+
+---
+
+<details>
+<summary><b>PHASE 1 — OpenLANE Flow and Synthesis</b></summary>
+
+<br>
+
+### Run Directory
+
+After design prep, OpenLANE makes a folder for the run. `logs`, `reports`, `results` and `tmp` each have one subfolder per stage, so it's easy to find what a stage printed, what it reported and what it produced. The merged LEF files are in `tmp`, and `config.tcl` records the settings.
+
+<img width="831" height="938" alt="01_run_directory" src="https://github.com/user-attachments/assets/ba5a564c-ab64-4e98-b678-6f23f6dd7da6" />
+
+
+### Synthesis
+
+Synthesis wrote the netlist (`picorv32a.v`, 1.9 MB) and the delay file (`picorv32a.sdf`, 6.7 MB).
+
+<img width="835" height="935" alt="02_synthesis_report_1" src="https://github.com/user-attachments/assets/4ea020f2-1db1-42be-bb7c-7c65d25a4d10" />
+<img width="837" height="930" alt="03_synthesis_report_2" src="https://github.com/user-attachments/assets/a97a9f44-cad0-4564-9292-d397e73c2899" />
+
+
+### Characterization
+
+| Metric | Value |
+|---|---|
+| Cells | 15762 |
+| Flip-flops (`dfxtp_2`) | 1613 |
+| Flop ratio | 1613 / 15762 = 10.23 % |
+| Chip area | 160816.74 µm² |
+| Worst setup slack | 0.52 ns |
+| Worst hold slack | 0.16 ns |
+| WNS / TNS | 0.00 / 0.00 |
+
+So about one cell in ten is a flip-flop, and the design meets timing at 12 ns.
+
+<img width="827" height="919" alt="04_characterization" src="https://github.com/user-attachments/assets/2a2e5e1f-3239-4a04-8ccd-678fcd5f5987" />
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 2 — Floorplan Fundamentals</b></summary>
+
+<br>
+
+### Configuration
+
+| Setting | Value | Meaning |
 |---|---|---|
-| Phase 1 | OpenLANE flow familiarity, synthesis, flop ratio | Completed |
-| Phase 2 | Floorplan fundamentals, utilization, pin placement | Completed |
-| Phase 3 | Timing literacy with ideal clocks | Completed |
-| Phase 4 | CTS and timing with real clocks | Completed |
-| Phase 5 | PDN awareness and routing | Completed |
+| `FP_CORE_UTIL` | 35 | Cells fill 35 % of the core, and the rest is left for routing and buffers. This was 10 in the Phase 1 run |
+| `FP_ASPECT_RATIO` | 1 | Height equals width, so the core is square |
+| `FP_IO_MODE` | 1 | Pin placement mode |
 
-Full write-up and proofs: [`Week-1/`](./Week-1)
+<img width="681" height="304" alt="05_floorplan_config" src="https://github.com/user-attachments/assets/a131f480-e44e-426b-8217-fc905b4ee008" />
+
+### Result
+
+The core came out at 677.58 × 677.28 µm. That matches the settings: the cell area divided by the core area is 160816.74 / 458911 = 35 %, and the two sides are almost equal.
+
+This is the floorplan in Magic. The core is still mostly empty because the standard cells haven't been placed yet. The dotted columns are tap cells, and the lines crossing the core are the power grid.
+
+<img width="1056" height="800" alt="07_floorplan_magic" src="https://github.com/user-attachments/assets/348f22cb-b380-4400-8bb8-69f7d21f0402" />
+
+### Why Macros Like RAM Behave Differently from Standard Cells
+
+Standard cells are all the same height and snap into rows, so the tool can move them, resize them or swap them whenever it wants. A RAM doesn't work like that. It arrives as a finished block with a fixed size, fixed pins and its own layout inside, and the tool can't change any of it.
+
+That is why macros are placed first and locked in position. Everything else has to fit around them. A badly placed RAM can block routing, make wires longer and hurt timing, and later stages can't really fix that. Macros also need some empty space around them so their pins can be reached, and they need their own connection to the power grid because they don't sit on the standard cell rails.
+
+`picorv32a` has no macros in this run, so I didn't have to deal with this here. It will matter for Caravel, where RAM blocks sit next to normal logic.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 3 — Timing Analysis with Ideal Clocks</b></summary>
+
+<br>
+
+### Starting Point
+
+At 12 ns the design already met timing, so there was nothing to fix. I tightened the clock to 10.5 ns, and setup slack dropped by the same 1.5 ns, from 0.52 to -0.98.
+
+<img width="710" height="408" alt="11_sta_before" src="https://github.com/user-attachments/assets/afb60cba-a4d3-4cae-b021-b2f94e5a6feb" />
+
+### Fix 1: Timing ECO
+
+I replaced four small buffers with stronger ones directly in OpenSTA:
+
+```tcl
+replace_cell _17120_ sky130_fd_sc_hd__buf_4
+replace_cell _17121_ sky130_fd_sc_hd__buf_4
+replace_cell _17122_ sky130_fd_sc_hd__buf_4
+replace_cell _17123_ sky130_fd_sc_hd__buf_4
+```
+
+<img width="736" height="371" alt="10_sta_after_eco" src="https://github.com/user-attachments/assets/7336e19b-d299-4928-85d5-19bed5236c8f" />
+
+### Fix 2: Synthesis Again, for Speed
+
+The ECO helped, but not enough. I ran synthesis again with the `DELAY 0` strategy in place of `AREA 0`. This time setup timing passed.
+
+<img width="827" height="509" alt="12_sta_after_resynthesis" src="https://github.com/user-attachments/assets/5ab4a37f-0037-40fc-9f0b-5512e08a592d" />
+
+The synthesis reports show both the strategy and what it cost in area:
+
+```text
+phase2/reports/synthesis/1-synthesis.AREA_0.stat.rpt:   Chip area for module '\picorv32a': 160816.736000
+phase3/reports/synthesis/1-synthesis.DELAY_0.stat.rpt:  Chip area for module '\picorv32a': 215828.246400
+```
+
+### Before and After
+
+| | Original | After ECO | After `DELAY 0` synthesis |
+|---|---|---|---|
+| Worst setup slack | -0.98 ns | -0.85 ns | **+2.48 ns** |
+| TNS | -5.19 ns | -3.83 ns | 0.00 |
+| Worst hold slack | 0.16 ns | 0.16 ns | 0.17 ns |
+| Chip area | 160816.74 µm² | Almost the same, only four cells changed | 215828.25 µm² |
+
+### What I Changed and Why
+
+**The buffers.** The four cells were `buf_1`, the smallest size. A small buffer takes longer to drive its load, and that delay adds up along the path. Moving to `buf_4` made the worst path 0.13 ns faster. It's a small and safe change, but four cells can't fix a path that is almost 1 ns too slow.
+
+**The synthesis strategy.** `AREA 0` tries to keep the design small, even if paths get slower. `DELAY 0` does the opposite. It gained 3.46 ns, but the design also grew by 34 %. That is the trade-off: speed costs area.
+
+What I took from this is that an ECO is for small violations near the end. If the slack is far off, it's better to go back and fix it in synthesis.
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 4 — CTS and Timing with Real Clocks</b></summary>
+
+<br>
+
+This phase uses the faster `DELAY 0` netlist with the clock back at 12 ns.
+
+### Clock Tree Synthesis
+
+TritonCTS added 232 clock buffers to reach all 1613 flip-flops from one clock root. The buffers can also be seen in the DEF file, starting with `clkbuf_0_clk` at the root.
+
+<img width="703" height="442" alt="15_cts_clock_buffers" src="https://github.com/user-attachments/assets/eeebe3b3-3c19-477a-8daf-81dc92fc5d62" />
+
+### Timing After CTS
+
+<img width="695" height="436" alt="16_post_cts_timing" src="https://github.com/user-attachments/assets/491071f7-de10-4f6a-b5a5-28dea378ef19" />
+
+This is the worst hold path. The clock no longer arrives at every flip-flop at time zero. It now goes through real buffers, and each one adds delay.
+
+<img width="836" height="931" alt="17_post_cts_hold_path" src="https://github.com/user-attachments/assets/a5227f0b-3964-4456-87cb-5582e96702da" />
+
+
+The worst setup path, shortened:
+
+```text
+Startpoint: _40144_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _39563_ (rising edge-triggered flip-flop clocked by clk)
+Path Type: max
+                  0.03    0.00    1.18 ^ _40144_/CLK (sky130_fd_sc_hd__dfxtp_1)
+                                  8.30   data arrival time
+                  0.03    0.00   13.08 ^ _39563_/CLK (sky130_fd_sc_hd__dfxtp_2)
+                                 12.80   data required time
+                                  4.50   slack (MET)
+```
+
+### Pre-CTS vs Post-CTS
+
+These are the numbers just before CTS, with an ideal clock:
+
+<img width="699" height="447" alt="18_pre_cts_timing" src="https://github.com/user-attachments/assets/976227d2-8acb-45c5-b345-0eded4f8c1e9" />
+
+| | Before CTS | After CTS | Change |
+|---|---|---|---|
+| Worst setup slack | 4.53 ns | 4.50 ns | -0.03 ns |
+| Worst hold slack | 0.19 ns | 0.06 ns | -0.13 ns |
+| WNS / TNS | 0.00 / 0.00 | 0.00 / 0.00 | None |
+
+Before CTS, the tool assumes the clock reaches every flip-flop at the same moment. After CTS, it has to travel through the buffers, and it doesn't arrive everywhere at once.
+
+Setup barely moved. On the worst path, the clock takes 1.18 ns to reach the first flip-flop and 1.08 ns to reach the second. Both are late by nearly the same amount, so most of it cancels out.
+
+Hold lost about two thirds of its margin. On that path, the clock reaches the first flip-flop at 0.96 ns and the second at 1.24 ns. The second one is 0.28 ns later, which gives the new data more time to arrive too early and overwrite the old value.
+
+This is why hold is only worth checking properly after CTS. Setup can be fixed with a slower clock, but hold can't, so 0.06 ns is a pass, but a thin one.
+
+<img width="963" height="652" alt="14_cts_layout_magic" src="https://github.com/user-attachments/assets/009cc203-620a-4265-b477-4f0ca15f7afd" />
+
+
+</details>
+
+---
+
+<details>
+<summary><b>PHASE 5 — Power Distribution Network</b></summary>
+
+<br>
+
+### PDN Generation
+
+From the log of the Phase 4 run:
+
+```text
+[INFO]: Power planning with power {VPWR} and ground {VGND}...
+[INFO]: Generating PDN (log: designs/picorv32a/runs/phase4/logs/floorplan/6-pdn.log)...
+[INFO PDN-0001] Inserting grid: stdcell_grid
+[INFO PSM-0031] Number of PDN nodes on net VPWR = 15360.
+[INFO PSM-0040] All PDN stripes on net VPWR are connected.
+[INFO PSM-0031] Number of PDN nodes on net VGND = 14280.
+[INFO PSM-0040] All PDN stripes on net VGND are connected.
+```
+
+The two `connected` lines are the ones that matter. They mean no part of the grid was left floating.
+
+### From Straps to Standard Cells
+
+| Layer | Count in the DEF | Job |
+|---|---|---|
+| met5 | 11 wide straps | Carry power across the core |
+| met4 | 11 wide straps | Carry power up and down the core |
+| met1 | 289 thin rails | Run along the cell rows and feed the cells |
+
+Stacks of vias join the layers. Power comes in on the wide upper straps, drops through the vias to the met1 rails, and reaches the cells from there.
+
+<img width="973" height="634" alt="19_pdn_magic" src="https://github.com/user-attachments/assets/46fc8ab4-5693-4f1c-a245-888c2785fd37" />
+
+### Why the PDN Must Exist Before Routing
+
+The power grid uses the same metal layers as the signal wires. If signals were routed first, there would be no clear path left for wide, straight power straps. So the grid goes in first and the router works around it. Placement needs it early as well, since the cells take their power from the rails along each row.
+
+It matters for signoff because every cell needs a steady supply. Metal has resistance, so the voltage drops a little on the way to each cell. If the grid is too thin or has a break, some cells get less voltage, run slower and can fail timing even though the timing report looked clean. Too much current in a thin wire can also damage it over time. Problems like these are hard to fix after routing, because the space is already taken.
+
+</details>
+
+---
+
+### Week-1 Completion Checklist
+
+| Criterion | Status |
+|---|---|
+| Synthesis and characterization | ✅ |
+| Floorplan and macro explanation | ✅ |
+| OpenSTA run, optimization and ECO | ✅ |
+| CTS and real-clock timing | ✅ |
+| PDN generation and view | ✅ |
+
+The README shows only the main screenshots. All 20 are in [`Week-1-images`](./Week-1-images).
 
 </details>
 
